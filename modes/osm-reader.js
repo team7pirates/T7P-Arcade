@@ -68,6 +68,22 @@ function magPages(m, photo = null) {
       h('p', { class: 'heading' }, r.name), h('p', { class: 'caption muted' }, `${team(r.a).abbr} vs ${team(r.b).abbr}`),
       h('p', { class: `caption ${r.holder != null ? 'gold' : 'muted'}` }, r.holder != null ? `Held by ${team(r.holder).abbr}` : 'Up for grabs')))),
     folio(pages.length + 1)));
+  // v0.57.0: Feed Watch, the league's social media in the last 3 weeks.
+  const fw = m.feedWatch;
+  if (fw) {
+    const quote = (x, label) => x && h('div', { class: 'osm-fw-post' }, h('p', { class: 'osm-qhead' }, label),
+      h('p', { class: 'osm-fw-who' }, h('b', {}, x.who), x.team != null ? h('span', { class: 'caption muted' }, ` · ${team(x.team).abbr}`) : null, h('span', { class: 'caption muted' }, ` · ♥ ${Math.round(x.likes).toLocaleString()}`)),
+      h('blockquote', { class: 'osm-quote osm-fw-text' }, x.text),
+      x.reply ? h('p', { class: 'osm-body osm-fw-reply' }, h('b', {}, `${x.reply.who.replace(/^@/, '')}: `), x.reply.text) : null);
+    const names = (xs) => xs.map((x) => `${x.who} (${team(x.team).abbr} vs ${team(x.targetTeam).abbr})`).join(', ');
+    pages.push(page('osm-feedwatch', h('p', { class: 'osm-section' }, 'FEED WATCH'),
+      h('p', { class: 'osm-intro' }, `${fw.posts} posts and ${fw.callouts} call-out${fw.callouts === 1 ? '' : 's'} on Chirp and Lenz since the last issue.`),
+      quote(fw.beef, `BEEF OF THE WEEK${fw.beef?.style === 'clap' ? ' · THEY CLAPPED BACK' : fw.beef?.style === 'laugh' ? ' · LAUGHED OFF' : fw.beef?.style === 'quiet' ? ' · LEFT ON READ' : ''}`),
+      fw.top && fw.top !== fw.beef && fw.top.text !== fw.beef?.text ? quote(fw.top, 'MOST LIKED') : null,
+      fw.backed.length ? h('p', { class: 'osm-body' }, h('b', {}, 'Backed it up: '), names(fw.backed)) : null,
+      fw.quiet.length ? h('p', { class: 'osm-body' }, h('b', {}, 'Went quiet after a loss: '), names(fw.quiet)) : null,
+      folio(pages.length + 1)));
+  }
   pages.push(page('osm-back', h('p', { class: 'osm-section' }, 'AROUND THE AFL'),
     m.news.length ? h('ul', { class: 'osm-news' }, m.news.map((n) => h('li', {}, n.trophy ? trophy(n.trophy, 40, 'dy-trophy dy-news-trophy') : crest(team(n.team), 32),
       h('span', { class: 'dy-list-text' }, h('span', { class: 'label-spaced' }, n.kind), h('span', { class: 'heading' }, n.title))))) : h('p', { class: 'osm-intro' }, 'A quiet three weeks in the AFL.'),

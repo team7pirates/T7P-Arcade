@@ -2120,6 +2120,11 @@ body:has(.ph-open:not([hidden])) .dy-wrap, body:has(.ph-open:not([hidden])) .ff-
 .mc-notes { margin: 6px 0 0; color: #9fd8ff; }
 .mc-talk-last { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-left: 3px solid var(--brand-gold); background: rgba(240,192,96,.06); border-radius: 6px; margin-top: var(--space-2); }
 .mc-talk-last.is-no { border-left-color: #ff7a7a; background: rgba(255,90,90,.06); }
+/* v0.57.0: OSM Feed Watch. */
+.osm-fw-post { margin: 8px 0 12px; }
+.osm-fw-who { margin: 2px 0; font-size: .85rem; }
+.osm-fw-text { margin: 4px 0; }
+.osm-fw-reply { font-size: .85rem; opacity: .85; }
 /* v0.56.0: press conferences (Dynasty panel, OSM press-room effects). */
 .dy-press-q { margin-top: var(--space-3); }
 .dy-press-opts { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-top: 6px; }

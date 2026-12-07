@@ -716,6 +716,8 @@ export function endWeek(league) {
   if (hooks.afterWeek) hooks.afterWeek(league, games);
   if (hooks.afterWeekWeekly) hooks.afterWeekWeekly(league, games);
   rankPower(league);
+  // v0.57.0: the league feed (league-feed.js), before the issue so Feed Watch sees this week.
+  if (hooks.afterWeekFeed) { try { hooks.afterWeekFeed(league, games); } catch (e) { console.error(e); } }
   if (league.week % MAG_EVERY === 0 && hooks.issue) hooks.issue(league);
   league.week += 1;
   if (league.week > WEEKS) startPlayoffs(league);

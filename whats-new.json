@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "0.57.0",
+      "date": "2026-12-07",
+      "title": "The AFL comes alive on Chirp and Lenz",
+      "items": [
+        "Players from every team now post every week: flexing after wins, owning losses, training photos, days off and the odd subtweet. Coaches post too.",
+        "Call-outs: before big games, especially rivalries, someone calls out the other team's star. Hot-headed fighters clap back, cool ones laugh it off, and the rest leave it on read. Fans pile into the replies.",
+        "After the fight, the feed remembers: whoever backed it up says so, and whoever lost hears about it.",
+        "Rivalry week shows up on Lenz too, with fight-night photos from both sides.",
+        "My Career: when someone calls you out, answer on Chirp. Clap back (+3 Hype, +1 Clutch, but lose the fight and it costs you), laugh it off (+2 Aura) or leave it on read (coach trust +2).",
+        "Fire off a bold answer at a press conference and the rival team answers on Chirp.",
+        "OSM Feed Watch: every issue has a page with the beef of the week, the most-liked post, who backed it up and who went quiet after a loss."
+      ]
+    },
+    {
       "version": "0.56.0",
       "date": "2026-12-07",
       "title": "My Career in your voice, agent deals, press rooms and coaching",

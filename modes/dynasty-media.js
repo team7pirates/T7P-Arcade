@@ -9,6 +9,7 @@
 
 import * as R from './dynasty-rules.js';
 import * as PR from './dynasty-press.js';
+import './league-feed.js'; // v0.57.0: registers the league feed hooks
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const MAX_ISSUES = 12;
@@ -193,6 +194,7 @@ export function makeIssue(L) {
     power,
     race: race.map(({ p, s }, i) => ({ pid: p.pid, team: p.team, odds: R.oddsFor(i, s, race[0].s) })),
     spotlight,
+    feedWatch: R.hooks.feedWatch ? R.hooks.feedWatch(L, week) : null, // v0.57.0
     rivals: rivalryList(L).map((r) => ({ name: r.name, a: r.a, b: r.b, holder: r.holder?.team ?? null })),
     news: (L.news || []).filter((n) => n.week && n.week > week - R.MAG_EVERY && n.kind !== 'OSM').slice(0, 6).map((n) => ({ kind: n.kind, title: n.title, team: n.team, trophy: n.trophy || null })),
     read: false,

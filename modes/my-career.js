@@ -40,6 +40,7 @@ import * as G from './career-gear.js';
 import * as OSM from './osm-reader.js';
 import * as V from './career-voice.js';
 import * as CC from './career-coach.js';
+import * as LF from './league-feed.js';
 import { go } from '../core/router.js';
 
 const auraShown = new Set(); // season wrap-ups that already showed the aura burst
@@ -92,6 +93,7 @@ export async function render() {
     contacts: () => (live() ? C.myTeam(L).roster.map((pid) => L.players[pid]).filter((x) => x && !x.me).map((x) => ({ key: `p-${x.pid}`, name: x.name, cid: x.cid ?? null, kind: 'player' })) : []),
     wallet: () => careerWallet(),
     getPhone: () => (live() ? CP.phoneOf(L) : null),
+    onPostReply: (id, optionId) => { if (!L) return null; const t = LF.replyCallout(L, CP.phoneOf(L), id, optionId); save(); if (root.querySelector('.mc-card')) drawHub(); return t; }, // v0.57.0
     save: () => save(),
     getKey: () => L?.career?.phoneKey || 'p',
     setKey: (k) => { if (L?.career) { L.career.phoneKey = k; save(); } },
