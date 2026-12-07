@@ -5,7 +5,7 @@
 // RELEASING AN UPDATE: bump CACHE_VERSION (and APP_VERSION in core/version.js)
 // to the same number, and add any new files to APP_FILES.
 
-const CACHE_VERSION = '0.43.0';
+const CACHE_VERSION = '0.44.0';
 const APP_CACHE = `t7p-app-${CACHE_VERSION}`;
 const ART_CACHE = 't7p-art'; // portraits, models and music: kept across versions
 
@@ -86,6 +86,7 @@ const APP_FILES = [
   'modes/my-career.js',
   'modes/career-rules.js',
   'modes/career-phone.js',
+  'modes/career-gear.js',
   'core/face-grid.js',
   'modes/brawl-rules.js',
   'modes/dynasty.js',

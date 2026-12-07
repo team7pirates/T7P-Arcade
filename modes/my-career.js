@@ -25,6 +25,7 @@ import * as CP from './career-phone.js';
 import { createPhone } from '../core/phone-ui.js';
 import { originalsGrid, faceTabs } from '../core/face-grid.js';
 import { panelClip, burst } from '../core/motion-art.js';
+import * as G from './career-gear.js';
 
 const auraShown = new Set(); // season wrap-ups that already showed the aura burst
 
@@ -112,8 +113,16 @@ export async function render() {
   const save = () => (L ? store.set(C.slotKey(slot), L) : store.remove(C.slotKey(slot)));
   const team = (i) => L.teams[i];
   const P = () => C.me(L);
-  const face = (p, size = 'md') => { const c = p.cid != null ? characters.get(p.cid) : null; return c ? avatar(c, characters, size) : h('span', { class: `avatar avatar-${size} avatar-empty` }, '?'); };
+  const face = (p, size = 'md', frame = null) => {
+    const c = p.cid != null ? characters.get(p.cid) : null;
+    const el = c ? avatar(c, characters, size) : h('span', { class: `avatar avatar-${size} avatar-empty` }, '?');
+    // v0.44.0: your own card wears your look (glow color and frame).
+    if (p.me && L?.career) { const lk = G.look(L); el.classList.add('mc-look', `mc-frame-${frame || lk.frame}`); el.style.setProperty('--mc-glow', G.glowColor(L)); }
+    return el;
+  };
+  const plate = (p) => h('span', { class: `heading mc-plate mc-plate-${L?.career ? G.look(L).plate : 'plain'}`, style: { '--mc-glow': L?.career ? G.glowColor(L) : '' } }, p.name);
   let tab = 'week';
+  let gearToasted = false;
 
   function draw() {
     phone.show(live());
@@ -258,7 +267,7 @@ export async function render() {
     return h('section', { class: 'dy-panel mc-card' },
       h('div', { class: 'mc-me-row' }, face(p, 'lg'),
         h('span', { class: 'dy-list-text' },
-          h('span', { class: 'heading' }, p.name),
+          plate(p),
           h('span', { class: `caption ${ROLE_CLASS(p.role)}` }, `${p.role}${p.second ? ` / ${p.second}` : ''} · Season ${p.career} · ${['Normal', 'Star', 'Superstar'][p.dev]} growth`),
           h('span', { class: 'caption muted' }, `${t.name} · ${t.w}-${t.l}`),
           h('span', { class: 'caption muted' }, `💰 ${C.contractLine(p)}${p.contract?.left === 1 ? ' · CONTRACT YEAR' : ''}`)),
@@ -267,10 +276,66 @@ export async function render() {
         stat('POWER', `${p.power}`, `max ${R.maxOf(p)}`), stat('AURA', p.aura), stat('CLUTCH', p.clutch), stat('CHAOS', p.chaos), stat('HYPE', p.hype),
         stat('POINTS', p.sp || 0, p.power >= R.STAR_LINE ? '2 per +1' : '')),
       h('div', { class: 'mc-trust' }, h('span', { class: 'label-spaced' }, `${C.standing(L).toUpperCase()} · COACH TRUST ${trust} (${C.trustLabel(L)})`), h('span', { class: 'mc-bar' }, h('span', { style: `width:${trust}%` }))),
+      gearStrip(),
       C.topPickRookie(L) ? h('p', { class: 'caption gold' }, `Top-${C.TOP_PICK} pick: you start every game of your rookie season.`) : null,
       activeNotes(),
       p.injury > 0 ? h('p', { class: 'dy-boost' }, `🩹 Injured: out ${p.injury} more week${p.injury > 1 ? 's' : ''}.`) : null);
   }
+  // ---------- Gear and the look (v0.44.0) ----------
+  function gearStrip() {
+    const pk = G.perks(L);
+    return h('button', { class: 'mc-gear-strip', 'aria-label': 'Your gear. Open the Locker', onClick: () => { tab = 'locker'; drawHub(); } },
+      G.equipped(L).map(({ slot, item }) => h('span', { class: `mc-gear-slot${item ? '' : ' is-empty'}`, title: item ? `${slot.label}: ${item.name}` : `${slot.label}: empty` },
+        h('span', { class: 'mc-gear-ic', 'aria-hidden': 'true' }, item ? item.icon : '＋'), h('span', { class: 'caption muted' }, slot.label))),
+      h('span', { class: 'caption mc-gear-total' }, G.perkText(pk)));
+  }
+  function lockerPanel() {
+    const p = P(); const lk = G.look(L);
+    const fresh = new Set(G.newlyUnlocked(L).map((g) => g.id));
+    G.markSeen(L); save();
+    const redraw = async () => { await save(); drawHub(); };
+    const preview = h('section', { class: 'dy-panel mc-locker-card' },
+      h('div', { class: 'mc-locker-face' }, face(p, 'lg')),
+      plate(p),
+      h('span', { class: `caption ${ROLE_CLASS(p.role)}` }, `${p.role}${p.second ? ` / ${p.second}` : ''} · Power ${p.power}`),
+      gearStrip());
+    const slotRow = (slot) => {
+      const items = G.GEAR.filter((g) => g.slot === slot.id);
+      const on = G.equipped(L).find((x) => x.slot.id === slot.id)?.item;
+      return h('div', { class: 'mc-gear-row' },
+        h('p', { class: 'label-spaced' }, slot.label.toUpperCase()),
+        h('div', { class: 'mc-gear-opts' },
+          items.map((g) => {
+            const ok = g.unlocked(L); const isOn = on?.id === g.id;
+            return h('button', { class: `mc-gear-opt${isOn ? ' is-on' : ''}${ok ? '' : ' is-locked'}`, disabled: !ok, 'aria-pressed': String(isOn),
+              onClick: async () => { G.equip(L, slot.id, isOn ? null : g.id); sfx.play('tap'); await redraw(); } },
+              h('span', { class: 'mc-gear-ic', 'aria-hidden': 'true' }, ok ? g.icon : '🔒'),
+              h('span', { class: 'mc-gear-txt' }, h('b', {}, g.name), h('span', { class: 'caption' }, ok ? G.perkText(g.perk) : g.how)),
+              fresh.has(g.id) ? h('span', { class: 'mc-new' }, 'NEW') : null,
+              isOn ? h('span', { class: 'caption gold' }, 'ON') : null);
+          })));
+    };
+    const pick = (key, list, label) => h('div', { class: 'mc-gear-row' },
+      h('p', { class: 'label-spaced' }, label),
+      h('div', { class: 'mc-look-opts' }, list.map((x) => {
+        const ok = !x.unlocked || x.unlocked(L); const isOn = lk[key] === x.id;
+        return h('button', { class: `mc-look-opt${isOn ? ' is-on' : ''}`, disabled: !ok, 'aria-pressed': String(isOn), title: ok ? x.label : x.how,
+          onClick: async () => { if (G.setLook(L, key, x.id)) { sfx.play('tap'); await redraw(); } } },
+          key === 'glow' ? h('span', { class: 'mc-swatch', style: { background: x.color }, 'aria-hidden': 'true' }) : null,
+          h('span', {}, ok ? x.label : `🔒 ${x.label}`),
+          !ok ? h('span', { class: 'caption muted' }, x.how) : null);
+      })));
+    return [
+      preview,
+      h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h gold' }, 'GEAR'),
+        h('p', { class: 'caption muted' }, 'One piece per slot. Sponsors and big moments unlock more. Perks count in every game you play.'),
+        G.SLOTS.map(slotRow)),
+      h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'YOUR LOOK'),
+        h('p', { class: 'caption muted' }, 'Looks only: how your card shows across My Career.'),
+        pick('glow', G.GLOWS, 'RIM GLOW'), pick('frame', G.FRAMES, 'CARD FRAME'), pick('plate', G.PLATES, 'NAMEPLATE')),
+    ];
+  }
+
   function activeNotes() {
     const xs = [C.promiseBoost(L) ? '🤝 Coach promised more starts' : null, C.leadsOff(L) ? '🥇 You lead off' : null, C.focusStat(L) ? `🎯 Coach's focus: ${C.TRAIN[C.focusStat(L)].label} counts double` : null].filter(Boolean);
     return xs.length ? h('p', { class: 'caption mc-notes' }, xs.join(' · ')) : null;
@@ -379,11 +444,13 @@ export async function render() {
       R.standings(L).findIndex((x) => x.i === t.i) >= 12 ? h('p', { class: 'caption muted' }, `${t.name}: ${R.standings(L).findIndex((x) => x.i === t.i) + 1}th`) : null);
   }
   function drawHub() {
-    const tabs = [['week', 'THIS WEEK'], ['team', 'MY TEAM'], ['league', 'LEAGUE'], ['career', 'CAREER']];
+    const tabs = [['week', 'THIS WEEK'], ['team', 'MY TEAM'], ['league', 'LEAGUE'], ['career', 'CAREER'], ['locker', G.newlyUnlocked(L).length ? 'LOCKER •' : 'LOCKER']];
+    const fresh = G.newlyUnlocked(L);
+    if (fresh.length && !gearToasted && tab !== 'locker') { gearToasted = true; toast(`New gear in your Locker: ${fresh.map((g) => g.name).join(', ')}.`); }
     fill(root, header(`Season ${P().career}`, () => drawFiles()), h('div', { class: 'dy-content' },
       meCard(),
       h('div', { class: 'dy-tabs', role: 'tablist' }, tabs.map(([k, l]) => h('button', { class: `dy-tab${tab === k ? ' is-on' : ''}`, role: 'tab', 'aria-selected': String(tab === k), onClick: () => { tab = k; drawHub(); } }, l))),
-      tab === 'week' ? [potwLine(), trainPanel(), nextPanel(), talkPanel(), tradePanel(), logPanel()] : tab === 'team' ? teamPanel() : tab === 'career' ? careerPanel() : leaguePanel()));
+      tab === 'week' ? [potwLine(), trainPanel(), nextPanel(), talkPanel(), tradePanel(), logPanel()] : tab === 'team' ? teamPanel() : tab === 'career' ? careerPanel() : tab === 'locker' ? lockerPanel() : leaguePanel()));
   }
 
   // ---------- Fight ----------
@@ -470,7 +537,7 @@ export async function render() {
     const r = L.career.retired; const p = P(); const tr = L.career.trophies || [];
     phone.show(false);
     fill(root, header('Retired', () => drawFiles()), h('div', { class: 'dy-content' },
-      h('section', { class: `dy-panel mc-retired${r.hof ? ' is-hof has-clip' : ''}` }, r.hof ? panelClip('hall') : null, face(p, 'lg'),
+      h('section', { class: `dy-panel mc-retired${r.hof ? ' is-hof has-clip' : ''}` }, r.hof ? panelClip('hall') : null, face(p, 'lg', r.hof ? 'gold' : null),
         h('p', { class: 'label-spaced gold' }, r.pantheon ? 'THE GENERATIONAL PANTHEON' : r.hof ? 'HALL OF FAME' : 'RETIRED'),
         h('h2', { class: 'heading' }, r.pantheon ? `${p.name} is one of the all-time greats.` : r.hof ? `${p.name} is a Hall of Famer.` : `${p.name} hangs them up.`),
         h('p', { class: 'body-text' }, `${r.seasons} seasons · ${r.teams.join(' → ')} · peak Power ${r.peak}. Hall of Fame score ${r.score} (the line is ${CP.HOF_LINE}).`),

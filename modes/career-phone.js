@@ -79,6 +79,7 @@ export function reply(L, key, optionId) {
     if (L.career.deals.length >= MAX_DEALS) { back(th, 'You\'re already at three deals. Let one run out first.'); return 'Too many deals.'; }
     const d = { ...pd.offer, left: pd.offer.years, since: L.season };
     L.career.deals.push(d);
+    L.career.signed = [...new Set([...(L.career.signed || []), d.id])]; // v0.44.0: gear unlocks remember every sponsor
     back(th, 'Done. Contracts are signed. Look good out there.');
     sys(th, `${d.name}: ${d.per} a season for ${d.years}. Keep Hype ${d.bar}+.`);
     lenzPost(ph, { who: C.me(L).name, cid: C.me(L).cid, photo: pickPhoto(ph, pick(['train', 'off', 'fight'])), caption: `Proud to join the ${d.name} family. 🤝 #ad`, likes: Math.round(ph.followers * 0.08) + 30, when: `Season ${L.season}`, mine: true, verified: fame(L) >= 70 });

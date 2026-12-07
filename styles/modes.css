@@ -2104,3 +2104,38 @@ body:has(.ph-open:not([hidden])) .dy-wrap, body:has(.ph-open:not([hidden])) .ff-
 /* v0.41.0: My Career part 4 */
 .mc-retired { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-2); }
 .mc-retired.is-hof { border-color: var(--brand-gold); box-shadow: var(--glow-gold); }
+
+/* ---------- v0.44.0: My Career gear and your card's look ---------- */
+.avatar.mc-look { --mc-glow: #F0C075; box-shadow: 0 0 0 2px var(--mc-glow), 0 0 18px color-mix(in srgb, var(--mc-glow) 55%, transparent); }
+.avatar.mc-look.mc-frame-silver { border: 3px solid transparent; background: linear-gradient(var(--surface, #16101E), var(--surface, #16101E)) padding-box, linear-gradient(135deg, #F7F9FC, #9AA3B5 30%, #E8EDF5 55%, #7E879A 80%, #F7F9FC) border-box; }
+.avatar.mc-look.mc-frame-gold { border: 3px solid transparent; background: linear-gradient(var(--surface, #16101E), var(--surface, #16101E)) padding-box, linear-gradient(135deg, #FFE7B0, #B8872E 25%, #F0C075 50%, #8F6420 75%, #FFE7B0) border-box; }
+.mc-plate { --mc-glow: #F0C075; }
+.mc-plate-bold { font-family: var(--font-display, Poppins, sans-serif); font-weight: 900; text-transform: uppercase; letter-spacing: .04em; font-style: italic; }
+.mc-plate-neon { font-family: var(--font-display, Poppins, sans-serif); font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: #fff; text-shadow: 0 0 4px var(--mc-glow), 0 0 12px var(--mc-glow), 0 0 22px var(--mc-glow); }
+.mc-gear-strip { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; width: 100%; padding: var(--space-2) 0; background: none; border: 0; color: inherit; cursor: pointer; text-align: left; font: inherit; }
+.mc-gear-strip:focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 4px; border-radius: 8px; }
+.mc-gear-slot { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 52px; }
+.mc-gear-slot .mc-gear-ic { width: 44px; height: 44px; display: grid; place-items: center; font-size: 24px; border-radius: 10px; background: var(--surface-raised, #211830); border: 1px solid var(--border, #2E2440); }
+.mc-gear-slot.is-empty .mc-gear-ic { color: var(--ink-muted, #B8ABC8); border-style: dashed; font-size: 18px; }
+.mc-gear-total { margin-left: auto; color: var(--brand-gold); font-weight: 600; }
+.mc-locker-card { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center; }
+.mc-locker-face .avatar { width: 140px; height: 140px; }
+.mc-locker-card .mc-plate { font-size: 24px; line-height: 1.2; }
+.mc-locker-card .mc-gear-strip { justify-content: center; }
+.mc-locker-card .mc-gear-total { margin-left: 0; width: 100%; text-align: center; }
+.mc-gear-row { margin-top: var(--space-4); }
+.mc-gear-row .label-spaced { margin: 0 0 var(--space-2); }
+.mc-gear-opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-2); }
+.mc-gear-opt { display: flex; align-items: center; gap: var(--space-3); min-height: 56px; padding: var(--space-2) var(--space-3); border-radius: 12px; background: var(--surface-raised, #211830); border: 1px solid var(--border, #2E2440); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mc-gear-opt .mc-gear-ic { font-size: 26px; width: 36px; text-align: center; }
+.mc-gear-opt .mc-gear-txt { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.mc-gear-opt.is-on { border-color: var(--brand-gold); box-shadow: 0 0 0 1px var(--brand-gold) inset; }
+.mc-gear-opt.is-locked { opacity: .6; cursor: default; }
+.mc-gear-opt.is-locked .caption { color: var(--ink-muted, #B8ABC8); }
+.mc-new { padding: 2px 6px; border-radius: 4px; background: var(--brand-pink); color: #1a1206; font-size: 11px; font-weight: 800; letter-spacing: .06em; }
+.mc-look-opts { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.mc-look-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 44px; padding: var(--space-2) var(--space-3); border-radius: 10px; background: var(--surface-raised, #211830); border: 1px solid var(--border, #2E2440); color: inherit; font: inherit; cursor: pointer; }
+.mc-look-opt:has(.mc-swatch) { flex-direction: row; align-items: center; gap: var(--space-2); }
+.mc-look-opt.is-on { border-color: var(--brand-gold); box-shadow: 0 0 0 1px var(--brand-gold) inset; }
+.mc-look-opt:disabled { opacity: .6; cursor: default; }
+.mc-swatch { width: 18px; height: 18px; border-radius: 50%; box-shadow: 0 0 8px currentColor; }

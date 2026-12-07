@@ -8,6 +8,7 @@
 // coach starts you, you pick an approach and watch your team's fight. The rest
 // of the league sims. Playoffs, awards and an automatic off-season follow.
 
+import * as G from './career-gear.js';
 import * as R from './dynasty-rules.js';
 import * as O from './dynasty-off.js';
 
@@ -274,6 +275,11 @@ export function cardsFor(L, g, lineups, approach) {
       if (a.aura) c.aura = Math.min(100, (c.aura || 50) + a.aura);
       // v0.41.0: snap streak bonus from your phone.
       if (L.career.boost?.k === trainKey(L) && L.career.boost.aura) c.aura = Math.min(100, (c.aura || 50) + L.career.boost.aura);
+      // v0.44.0: the gear you're wearing.
+      const gp = G.perks(L);
+      if (gp.power) c.powerLevel = Math.min(99, c.powerLevel + gp.power);
+      if (gp.aura) c.aura = Math.min(100, (c.aura || 50) + gp.aura);
+      if (gp.clutch) c.clutch = Math.min(100, (c.clutch || 50) + gp.clutch);
       c.isMe = true;
     }
     return c;

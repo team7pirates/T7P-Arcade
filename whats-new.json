@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "0.44.0",
+      "date": "2026-12-06",
+      "title": "My Career: gear and your look",
+      "items": [
+        "Gear: five slots under your card (head, face, neck, hands, feet) with 15 pieces to collect. Each gives a small perk in every game you play, like +2 Clutch from the Rookie of the Year Headband or +1 Power from the Grail Gauntlets.",
+        "Sponsors and big moments unlock gear: Ascend Sneakers from the shoe deal, the GPT Gold Chain, the Player of the Week Scarf, Lumen's watch, Apex's racing shades and more. Your Locker shows what's left and how to get it.",
+        "Your look: pick your card's rim-glow color, a Silver or Gold frame once you've earned it, and a Bold or Neon nameplate. Hall of Famers retire in gold.",
+        "The new Locker tab holds it all. A dot on the tab means new gear is waiting."
+      ]
+    },
+    {
       "version": "0.43.0",
       "date": "2026-12-06",
       "title": "The arcade comes alive",
