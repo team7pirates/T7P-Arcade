@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.45.0",
+      "date": "2026-12-06",
+      "title": "Dynasty: rivalries that build themselves",
+      "items": [
+        "Every matchup now has a heat meter. Close games, upsets, playoff meetings and trades between two teams heat it up; every off-season cools it a little.",
+        "At 60 heat it's a rivalry: their games become Rivalry Week, with the same big-game stakes as the trophy rivalries. At 85 it's bad blood: winners gain extra Hype and losers lose some.",
+        "New rivalries make the news, and coaches trade shots in the paper before Rivalry Week games.",
+        "The Heat Index on the Media tab shows your rivals and the hottest matchups in the league. Your next game shows its heat, and the weekly preview lists every heated game.",
+        "My Career shares the league, so your team's rivalries heat up the same way."
+      ]
+    },
+    {
       "version": "0.44.0",
       "date": "2026-12-06",
       "title": "My Career: gear and your look",

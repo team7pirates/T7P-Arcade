@@ -25,6 +25,7 @@ import * as W from './dynasty-waivers.js';
 import * as CH from './dynasty-chamber.js';
 import { createPhone } from '../core/phone-ui.js';
 import { panelClip, burst } from '../core/motion-art.js';
+import * as RV from './dynasty-rivalry.js';
 
 const help = howToPlay('dynasty', 'Dynasty', [
   'You are the new head coach of an Anime Fighting League team. Pick any team that missed last season\'s playoffs.',
@@ -74,6 +75,13 @@ function newsIcon(n) {
   let name = n.trophy;
   if (!name && n.kind === 'RIVALRY') name = (R.RIVALRIES.find((r) => n.title.includes(r[2])) || [])[2];
   return (name && trophy(name, 40, 'dy-trophy dy-news-trophy')) || crest(team(n.team), 36);
+}
+// v0.45.0: a rivalry heat bar (0-100).
+function heatBar(heat, classic = false) {
+  const h0 = Math.round(heat);
+  const word = classic && heat < R.HOT ? 'Trophy rivalry' : RV.label(heat);
+  return h('span', { class: `dy-heat${h0 >= R.BLAZING ? ' is-blazing' : h0 >= R.HOT ? ' is-hot' : ''}`, role: 'meter', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': h0, 'aria-label': `Rivalry heat ${h0}` },
+    h('span', { class: 'dy-heat-fill', style: `width:${Math.min(100, h0)}%` }), h('span', { class: 'dy-heat-num' }, `${h0} · ${word.toUpperCase()}`));
 }
 function pAvatar(p, size = 'sm') {
   return avatar({ id: p.cid, portrait: p.portrait, franchise: p.franchise, name: p.name }, characters, size);
@@ -189,7 +197,7 @@ export async function render() {
               s.complete ? h('p', { class: 'caption gold' }, '★ LEGACY COMPLETE · THE NEW ERA') : null,
               h('p', { class: 'caption muted' }, `${s.user.coach} · Season ${s.season} · ${s.phase === 'done' ? 'season complete' : s.phase === 'offseason' ? 'off-season' : s.phase === 'playoffs' ? 'playoffs' : `week ${s.week}`} · ${t.w}-${t.l}`))),
             h('div', { class: 'btn-row' },
-              h('button', { class: 'btn btn-primary', onClick: () => { L = LG.migrate(MD.migrate(O.migrate(s))); slot = n; enterDynasty(); } }, 'Continue'),
+              h('button', { class: 'btn btn-primary', onClick: () => { L = RV.migrate(LG.migrate(MD.migrate(O.migrate(s)))); slot = n; enterDynasty(); } }, 'Continue'),
               h('button', { class: 'btn btn-secondary', onClick: async () => {
                 const ok = await confirmSheet({ title: 'DELETE THIS DYNASTY?', message: `${t.name}, season ${s.season}. This can't be undone.`, confirmLabel: 'Delete', danger: true });
                 if (ok) { await store.remove(slotKey(n)); await store.remove(`dynasty:photos:slot${n}`); toast('Save deleted.'); }
@@ -360,6 +368,9 @@ export async function render() {
           h('p', { class: 'dy-next-name' }, `${opp.rank && opp.rank <= 25 ? `#${opp.rank} ` : ''}${opp.name}`.toUpperCase()),
           h('p', { class: 'caption muted' }, `${opp.w}-${opp.l} · ${team(g.home).arena}`))),
         rv ? h('p', { class: 'dy-trophy-line' }, `RIVALRY · ${rv[2].toUpperCase()} IS ON THE LINE`) : null,
+        (() => { const heat = R.heatOf(L, g.home, g.away); if (!rv && heat < R.HOT) return heat >= 15 ? h('div', { class: 'dy-heat-row' }, h('span', { class: 'caption muted' }, 'RIVALRY HEAT'), heatBar(heat)) : null;
+          return h('div', { class: 'dy-heat-row' }, h('span', { class: 'label-spaced gold' }, rv ? 'RIVALRY HEAT' : '🔥 RIVALRY WEEK'), heatBar(heat, !!rv),
+            heat >= R.BLAZING ? h('span', { class: 'caption loss' }, 'Bad blood: winners gain extra Hype, losers lose some.') : !rv ? h('span', { class: 'caption muted' }, 'Big-game stakes: more Hype on the line, and high-Hype cards get +8 Clutch.') : null); })(),
         (() => { const b = MD.boostNow(L); return b ? h('p', { class: `dy-boost is-${b.stat}` }, `OSM QUOTE: +${MD.boostAmount(b.stat)} ${MD.boostLabel(b.stat)} · THROUGH WEEK ${Math.min(b.to, R.WEEKS)}`) : null; })(),
         (() => { const b = DP.boostText(L); return b ? h('p', { class: 'dy-boost is-phone' }, `📱 FROM YOUR PHONE: ${b} · THIS GAME`) : null; })(),
         (() => { const n = !L.user.autoSpend ? R.teamPoints(L, me()) : 0; return n ? h('button', { class: 'dy-boost is-phone dy-sp-alert', onClick: () => { tab = 'roster'; drawHub(); } }, `⬆ ${n} SKILL POINT${n > 1 ? 'S' : ''} TO SPEND · ROSTER ›`) : null; })(),
@@ -726,9 +737,10 @@ export async function render() {
       h('div', { class: 'dy-wk-row3' },
         panel('RIVALRY GAMES', pv.rivals.length ? h('ul', { class: 'dy-wk-list' }, pv.rivals.map((x) => {
           const st = x.book.streak; const last = x.book.last;
-          return h('li', { class: 'dy-wk-rival' }, trophy(x.trophy, 70),
+          return h('li', { class: 'dy-wk-rival' }, x.trophy ? trophy(x.trophy, 70) : h('span', { class: 'dy-wk-heaticon', 'aria-hidden': 'true' }, '🔥'),
             h('div', { class: 'dy-list-text' },
-              h('p', { class: 'heading' }, x.trophy.toUpperCase()),
+              h('p', { class: 'heading' }, x.trophy ? x.trophy.toUpperCase() : `${team(x.away).name} vs ${team(x.home).name}`.toUpperCase()),
+              heatBar(x.heat, !!x.trophy),
               h('p', { class: 'dy-wk-rival-line' }, crest(team(x.away), 22), h('b', {}, ` ${x.book.b}-${x.book.a} `), crest(team(x.home), 22), h('span', { class: 'caption muted' }, ` ${team(x.away).name} at ${team(x.home).name}`)),
               h('p', { class: 'caption muted' }, last ? `${st && st.n > 1 ? `${team(st.team).name} have won ${st.n} straight · ` : ''}last meeting: ${team(last.winner).name} ${last.score[0]}-${last.score[1]} (season ${last.season})` : 'First meeting')),
             h('span', { class: 'dy-num' }, `${team(x.fav).abbr} ${x.chance}%`));
@@ -1682,6 +1694,16 @@ export async function render() {
                 h('span', { class: `caption ${hold ? 'gold' : 'muted'}` }, hold ? `Held by ${hold.name}` : 'Not played yet')),
               hold ? crest(hold, 32) : null);
           })))),
+      (() => {
+        const idx = RV.heatIndex(L, 10); const mine = RV.rivalsOf(L, L.user.team, 3);
+        const row = (x) => h('li', { class: (x.a === L.user.team || x.b === L.user.team) ? 'is-you' : '' }, crest(team(x.a), 28), h('span', { class: 'caption muted' }, 'vs'), crest(team(x.b), 28),
+          h('span', { class: 'dy-list-text' }, h('span', {}, `${team(x.a).name} vs ${team(x.b).name}${x.trophy ? ' 🏆' : ''}`), heatBar(x.heat, !!x.trophy)));
+        return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, '🔥 THE HEAT INDEX'),
+          h('p', { class: 'caption muted' }, `Close games, upsets, playoff meetings and trades heat a matchup up; every off-season cools it a little. At ${R.HOT} it's a rivalry: Rivalry Week stakes. At ${R.BLAZING}, bad blood. 🏆 = a trophy rivalry (never below ${R.CLASSIC_FLOOR}).`),
+          mine.length ? h('div', {}, h('p', { class: 'label-spaced gold' }, 'YOUR RIVALS'), h('ul', { class: 'dy-list dy-heat-list' }, mine.map(row))) : null,
+          h('p', { class: 'label-spaced' }, 'HOTTEST IN THE LEAGUE'),
+          h('ul', { class: 'dy-list dy-heat-list' }, idx.map(row)));
+      })(),
       h('section', { class: 'dy-panel' },
         h('div', { class: 'dy-h-trophy' }, trophy(R.AWARDS.prodigy, 72), h('div', {}, h('h2', { class: 'dy-h gold' }, 'THE GPT RACE'), h('p', { class: 'caption muted' }, 'Damage, KOs, wins, team record and Hype. Odds from the AGN desk.'))),
         race.length ? h('ol', { class: 'dy-list dy-race-full' }, race.map(({ p, s }, i) => h('li', {}, h('span', { class: 'dy-num' }, String(i + 1)), pAvatar(p),
@@ -2439,7 +2461,7 @@ export async function render() {
   function fight(g) {
     const pd = L.pending;
     const userHome = g.home === L.user.team;
-    const big = !!R.isRivalry(g.home, g.away, L) || L.phase === 'playoffs';
+    const big = R.isBigRivalry(g.home, g.away, L) || L.phase === 'playoffs';
     const mineCards = pd.mine.map((pid) => R.fightCard(L, L.players[pid], { big }));
     const theirCards = pd.final.map((pid) => R.fightCard(L, L.players[pid], { big }));
     const stage = h('div', { class: 'ff-stage' });

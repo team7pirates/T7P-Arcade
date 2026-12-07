@@ -35,7 +35,7 @@ export const rivalryList = (L) => R.RIVALRIES.map(([a, b, name]) => ({
 export const winChance = (L, home, away) => R.winChance(L, home, away);
 function marquee(L, week) {
   const games = L.schedule[week - 1] || [];
-  const val = (g) => 60 - (L.teams[g.home].rank || 32) - (L.teams[g.away].rank || 32) + (R.isRivalry(g.home, g.away, L) ? 30 : 0)
+  const val = (g) => 60 - (L.teams[g.home].rank || 32) - (L.teams[g.away].rank || 32) + (R.isRivalry(g.home, g.away, L) ? 30 : R.isBigRivalry(g.home, g.away, L) ? 24 : 0)
     + (L.user && (g.home === L.user.team || g.away === L.user.team) ? 10 : 0);
   return games.slice().sort((a, b) => val(b) - val(a)).slice(0, 3);
 }

@@ -265,7 +265,7 @@ export function lineupsFor(L, g) {
 }
 // Fight cards for the battle view, with your approach applied to your card.
 export function cardsFor(L, g, lineups, approach) {
-  const big = !!R.isRivalry(g.home, g.away, L) || L.phase === 'playoffs';
+  const big = R.isBigRivalry(g.home, g.away, L) || L.phase === 'playoffs';
   const a = APPROACHES[approach] || APPROACHES.balanced;
   const card = (pid) => {
     const c = R.fightCard(L, L.players[pid], { big });

@@ -315,6 +315,19 @@ export const rival = (league, ti) => {
   return null;
 };
 export const isRivalry = (a, b, league) => RIVALRIES.find((r) => (r[0] === league.teams[a].abbr && r[1] === league.teams[b].abbr) || (r[1] === league.teams[a].abbr && r[0] === league.teams[b].abbr)) || null;
+// v0.45.0: rivalry heat (0-100) for every pair of teams, built up by close
+// games, upsets, playoff meetings and trades (modes/dynasty-rivalry.js).
+// The six trophy rivalries never drop below CLASSIC_FLOOR.
+export const HOT = 60;       // a rivalry from here: Rivalry Week stakes
+export const BLAZING = 85;   // bad blood: bigger Hype swings
+export const CLASSIC_FLOOR = 50;
+export const heatKey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+export function heatOf(league, a, b) {
+  const h = league.heat?.[heatKey(a, b)] || 0;
+  return isRivalry(a, b, league) ? Math.max(CLASSIC_FLOOR, h) : h;
+}
+// Is this a rivalry game (a trophy rivalry, or a pair that's heated up)?
+export const isBigRivalry = (a, b, league) => !!isRivalry(a, b, league) || heatOf(league, a, b) >= HOT;
 
 // Chance the home team wins (home edge built in).
 export function winChance(league, home, away) {
@@ -420,7 +433,8 @@ export function rivalAnswer(league, theirPids, myPids, rand) {
 // applies stats, fatigue, Hype and injuries.
 export function playGame(league, game, lineups, { seed, events: givenEvents, result: given } = {}) {
   const rand = randOf(league);
-  const big = !!isRivalry(game.home, game.away, league) || league.phase === 'playoffs';
+  const big = isBigRivalry(game.home, game.away, league) || league.phase === 'playoffs';
+  const blazing = heatOf(league, game.home, game.away) >= BLAZING;
   const A = lineups.home.map((pid) => fightCard(league, league.players[pid], { big }));
   const B = lineups.away.map((pid) => fightCard(league, league.players[pid], { big }));
   const odds = winChance(league, game.home, game.away);
@@ -461,6 +475,7 @@ export function playGame(league, game, lineups, { seed, events: givenEvents, res
       let dh = won ? 2 : -2;
       dh += Math.min(3, ko[s][i]);
       if (big) dh += won ? 2 : 0;
+      if (blazing) dh += won ? 1 : -1; // v0.45.0: bad blood cuts both ways
       if (league.phase === 'playoffs') dh += won ? 2 : 0;
       p.hype = clamp(p.hype + dh, 0, 100);
       if (p.fatigue > 70 && rand() < 0.22) {
@@ -541,6 +556,7 @@ export function endWeek(league) {
   if (hooks.chamber) hooks.chamber(league, rand);
   // v0.31.0: waiver claims, then make sure the user can field 5.
   if (hooks.waivers) hooks.waivers(league, rand);
+  if (hooks.afterWeekRivalry) hooks.afterWeekRivalry(league, games);
   if (hooks.afterWeek) hooks.afterWeek(league, games);
   if (hooks.afterWeekWeekly) hooks.afterWeekWeekly(league, games);
   rankPower(league);
@@ -845,6 +861,7 @@ export function endSeason(league) {
   // Coach of the year: most wins above expectation.
   const coy = league.teams.slice().sort((a, b) => (b.w - expectedWins(b)) - (a.w - expectedWins(a)))[0];
   row.coachOfYear = coy.i;
+  if (hooks.seasonRowRivalry) hooks.seasonRowRivalry(league, row);
   if (hooks.seasonRow) hooks.seasonRow(league, row);
   if (hooks.seasonRowLegacy) hooks.seasonRowLegacy(league, row);
   if (hooks.seasonRowPhone) { try { hooks.seasonRowPhone(league, row); } catch { /* the phone never breaks the season */ } }

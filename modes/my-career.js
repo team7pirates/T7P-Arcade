@@ -20,6 +20,7 @@ import './dynasty-waivers.js';
 import './dynasty-chamber.js';
 import './dynasty-weekly.js';
 import './dynasty-media.js';
+import './dynasty-rivalry.js';
 import * as C from './career-rules.js';
 import * as CP from './career-phone.js';
 import { createPhone } from '../core/phone-ui.js';
@@ -360,6 +361,7 @@ export async function render() {
     return h('section', { class: 'dy-panel mc-next' },
       h('h2', { class: 'dy-h gold' }, when),
       h('div', { class: 'mc-vs' }, crest(t, 44), h('b', {}, `${t.abbr} ${t.w}-${t.l}`), h('span', { class: 'caption muted' }, g.home === t.i ? 'vs' : '@'), h('b', {}, `${opp.abbr} ${opp.w}-${opp.l}`), crest(opp, 44)),
+      R.isBigRivalry(g.home, g.away, L) ? h('p', { class: 'dy-trophy-line' }, R.isRivalry(g.home, g.away, L) ? `RIVALRY · ${R.isRivalry(g.home, g.away, L)[2].toUpperCase()} IS ON THE LINE` : `🔥 RIVALRY WEEK · HEAT ${Math.round(R.heatOf(L, g.home, g.away))}${R.heatOf(L, g.home, g.away) >= R.BLAZING ? ' · BAD BLOOD' : ''}`) : null,
       p.injury > 0 ? h('p', { class: 'body-text' }, 'You\'re hurt. Your team plays without you this week.')
         : starts ? h('p', { class: 'body-text' }, '✅ Coach has you in the lineup. Pick your approach.')
           : h('p', { class: 'body-text' }, `🪑 Coach is starting someone else this week. (Your chance to start: about ${Math.round(C.startChance(L) * 100)}%. Good grades raise it.)`),

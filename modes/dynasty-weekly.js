@@ -155,10 +155,11 @@ export function preview(L) {
     const a = ace(L, g.away); const h = ace(L, g.home);
     return { home: g.home, away: g.away, mine: g === mine, a: a?.pid ?? null, h: h?.pid ?? null };
   });
-  const rivals = games.map((g) => ({ g, rv: R.isRivalry(g.home, g.away, L) })).filter((x) => x.rv).map(({ g, rv }) => {
-    const c = chance(g);
-    return { home: g.home, away: g.away, trophy: rv[2], book: h2h(L, g.home, g.away), fav: c >= 0.5 ? g.home : g.away, chance: pct(Math.max(c, 1 - c)) };
-  });
+  // v0.45.0: heated pairs count as rivalry games too (no trophy).
+  const rivals = games.filter((g) => R.isBigRivalry(g.home, g.away, L)).map((g) => {
+    const rv = R.isRivalry(g.home, g.away, L); const c = chance(g);
+    return { home: g.home, away: g.away, trophy: rv ? rv[2] : null, heat: R.heatOf(L, g.home, g.away), book: h2h(L, g.home, g.away), fav: c >= 0.5 ? g.home : g.away, chance: pct(Math.max(c, 1 - c)) };
+  }).sort((a, b) => b.heat - a.heat);
   // Top-25 matchups with playoff chances now / with a win / with a loss.
   const ranked = games.filter((g) => (team(L, g.home).rank || 99) <= 25 && (team(L, g.away).rank || 99) <= 25)
     .sort((a, b) => (team(L, a.home).rank + team(L, a.away).rank) - (team(L, b.home).rank + team(L, b.away).rank)).slice(0, 3);
