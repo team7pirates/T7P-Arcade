@@ -602,6 +602,7 @@ button.tt-sq[disabled] { opacity: .6; }
 .dy-job { display: flex; gap: var(--space-3); align-items: center; text-align: left; padding: var(--space-3); border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--surface); color: var(--ink); cursor: pointer; min-height: 76px; }
 .dy-job:hover, .dy-job:focus-visible { border-color: var(--brand-gold); }
 .dy-job-text { display: flex; flex-direction: column; min-width: 0; }
+.dy-job.is-first { border-color: var(--brand-gold); box-shadow: 0 0 0 1px var(--brand-gold) inset; } /* v0.56.0: your old team's first call */
 .dy-job-name { font-family: var(--font-display); font-weight: 700; }
 .dy-jobsheet { display: flex; flex-direction: column; gap: var(--space-3); }
 .dy-mini-roster { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-2); }
@@ -2119,6 +2120,20 @@ body:has(.ph-open:not([hidden])) .dy-wrap, body:has(.ph-open:not([hidden])) .ff-
 .mc-notes { margin: 6px 0 0; color: #9fd8ff; }
 .mc-talk-last { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-left: 3px solid var(--brand-gold); background: rgba(240,192,96,.06); border-radius: 6px; margin-top: var(--space-2); }
 .mc-talk-last.is-no { border-left-color: #ff7a7a; background: rgba(255,90,90,.06); }
+/* v0.56.0: press conferences (Dynasty panel, OSM press-room effects). */
+.dy-press-q { margin-top: var(--space-3); }
+.dy-press-opts { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-top: 6px; }
+.dy-press-opts .dy-option { min-height: 0; }
+.dy-press .btn-row { margin-top: var(--space-3); }
+.osm-press-fx { margin: 6px 0 0; padding-left: 1.1em; font-size: .8rem; line-height: 1.35; }
+/* v0.56.0: agent deals. */
+.mc-agent-pick { display: flex; flex-direction: column; gap: var(--space-2); }
+.mc-agent-card { display: flex; flex-direction: column; gap: 4px; text-align: left; cursor: default; }
+.mc-agent-card .mc-say { margin-top: 6px; }
+.mc-say-wide { width: 100%; margin-top: var(--space-2); }
+/* v0.56.0: your lines (quotes) and the coach's or agent's answer. */
+.mc-say b { font-style: italic; }
+.mc-coach-line { margin: var(--space-2) 0 4px; }
 /* v0.41.0: My Career part 4 */
 .mc-retired { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-2); }
 .mc-retired.is-hof { border-color: var(--brand-gold); box-shadow: var(--glow-gold); }

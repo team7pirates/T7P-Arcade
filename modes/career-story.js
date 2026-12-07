@@ -188,6 +188,21 @@ const QUESTIONS = [
     a: { confident: 'They know who\'s better. They\'ll see it again.', humble: 'Great team, great fighters. Should be fun.', fiery: 'Tell them to bring everybody. It won\'t matter.', funny: 'Tell them I said hi. And to bring snacks.' } },
   { id: 'role', when: () => true, q: (L) => (C.isStarter(L) ? 'Coach keeps putting you in the lineup. Do you feel like a leader now?' : 'You\'ve been on the bench a lot. Is that fair?'),
     a: { confident: 'I\'m the best fighter on this roster. Simple as that.', humble: 'Coach makes the calls. I just stay ready.', fiery: 'Put me in and find out. That\'s all I\'ll say.', funny: 'The bench is comfy. Great seats.' } },
+  // v0.56.0: more questions that fit where you are.
+  { id: 'mvp', when: (L) => !!recent(L, 1)[0]?.mvp, q: 'Game MVP last week. Where did that come from?',
+    a: { confident: 'That\'s just who I am. Get used to it.', humble: 'The guys set me up. I just finished it.', fiery: 'I\'ve been saying it all year. Now you\'re listening.', funny: 'I had a really good nap before the fight.' } },
+  { id: 'rough', when: (L) => ['D', 'F'].includes(recent(L, 1)[0]?.grade), q: 'Tough night last week. What happened out there?',
+    a: { confident: 'One bad night. Watch what I do next.', humble: 'I wasn\'t good enough. Simple as that.', fiery: 'I\'m not talking about last week. I\'m talking about this one.', funny: 'My evil twin fought last week. I\'m back now.' } },
+  { id: 'contract', when: (L) => C.me(L).contract?.left === 1, q: 'It\'s a contract year. Are you thinking about your next deal?',
+    a: { confident: 'I\'m playing for a big number. And I\'ll get it.', humble: 'I just want to win here. The rest takes care of itself.', fiery: 'Whoever pays me better hope I don\'t come back to beat them.', funny: 'My agent thinks about money. I think about lunch.' } },
+  { id: 'rumor', when: (L) => C.trustOf(L) < 45 || !C.isStarter(L), q: 'There are trade rumors with your name in them. Do you want out?',
+    a: { confident: 'Any team would be lucky to have me. This one included.', humble: 'I\'m focused on this team. That\'s all I control.', fiery: 'If they don\'t want me, somebody else will.', funny: 'I haven\'t read them. I only read my own fan mail.' } },
+  { id: 'rookie', when: (L) => C.me(L).career === 1, q: 'First season in the league. What\'s surprised you most?',
+    a: { confident: 'Nothing. I knew I belonged.', humble: 'How good everybody is. I\'m learning every week.', fiery: 'How slow some of these vets are.', funny: 'The free snacks. Nobody told me about the free snacks.' } },
+  { id: 'race', when: (L) => R.awardRace(L).slice(0, 5).some((x) => x.p.me), q: 'You\'re in the GPT race. Can you win it?',
+    a: { confident: 'Can I? I will.', humble: 'Awards are nice. Wins are better.', fiery: 'Name somebody who\'s been better. I\'ll wait.', funny: 'I\'ll win it, then frame it next to my participation trophies.' } },
+  { id: 'vet', when: (L) => C.me(L).career >= 7, q: 'You\'ve been around a long time. How much longer do you go?',
+    a: { confident: 'As long as I\'m the best one out there.', humble: 'Every season is a gift. I\'ll know when it\'s time.', fiery: 'Until somebody takes my spot. Good luck with that.', funny: 'Until my knees file a complaint.' } },
   { id: 'push', when: (L) => L.week >= 9, q: 'Playoffs are close. Are you ready for the pressure?',
     a: { confident: 'Pressure is a privilege. I live for this.', humble: 'We just have to take care of our own business.', fiery: 'Pressure? Ask the other guys about pressure.', funny: 'I\'ve been ready since I was born. Ask my mom.' } },
 ];
@@ -205,7 +220,8 @@ export const pressDue = (L) => L.phase === 'season' && L.week % R.MAG_EVERY === 
 
 function pressScene(L) {
   const qs = QUESTIONS.filter((x) => x.when(L));
-  const first = qs.find((x) => ['streak', 'slump', 'rival', 'push'].includes(x.id)) || qs[0];
+  // The hottest topic leads; the second question is any other one that fits.
+  const first = qs.find((x) => ['mvp', 'rough', 'race', 'rival', 'contract', 'streak', 'slump', 'rumor', 'push'].includes(x.id)) || qs[0];
   const rest = qs.filter((x) => x !== first);
   const second = pick(rest.length ? rest : qs);
   return { kind: 'press', title: 'PRESS CONFERENCE', who: { name: 'The AFL press room', icon: '🎤', role: `OSM issue drops after Week ${L.week}` },

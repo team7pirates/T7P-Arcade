@@ -1052,7 +1052,7 @@ function judgeCoach(league) {
   else if (u.expect === 'few') met = t.w >= 7 || made;
   else met = t.w > (u.lastWins ?? 0) || made;
   u.missStreak = met ? 0 : (u.missStreak || 0) + 1;
-  const grace = u.rep && u.rep.titles >= 2 ? 1 : 0; // a proven winner gets one extra season
+  const grace = (u.rep && u.rep.titles >= 2 ? 1 : 0) || (starTierOf(u)?.grace || 0); // a proven winner (or a Hall of Fame player) gets one extra season
   u.security = u.missStreak >= 3 + grace ? 'Fired' : u.missStreak >= 2 + grace ? 'Hot seat' : u.missStreak >= 1 ? 'Watched closely' : 'Safe for now';
   u.career.push({ season: league.season, team: t.i, w: t.w, l: t.l, playoffs: made, champion: league.playoffs.champion === t.i, met });
   return met;
@@ -1093,6 +1093,14 @@ export function openJobs(league) {
   return out;
 }
 
+// v0.56.0: a retired My Career fighter who becomes the coach (quiz.career
+// 'aflstar', quiz.star.tier). The perk grows with the career (career-coach.js).
+export const STAR_TIERS = {
+  legend: { label: 'Hall of Famer', hype: 8, fa: 8, grace: 1 },
+  star: { label: 'Star', hype: 5, fa: 5, grace: 0 },
+  vet: { label: 'Veteran', hype: 3, fa: 3, grace: 0 },
+};
+export const starTierOf = (u) => (u?.quiz?.career === 'aflstar' ? STAR_TIERS[u.quiz.star?.tier] || STAR_TIERS.vet : null);
 export function hire(league, ti, coachName, quiz, rep = null) {
   const last = league.history[0];
   const t = league.teams[ti];
@@ -1105,6 +1113,8 @@ export function hire(league, ti, coachName, quiz, rep = null) {
   };
   t.coachName = coachName;
   if (quiz.career === 'champion') t.roster.forEach((pid) => { league.players[pid].hype = Math.min(100, league.players[pid].hype + 8); });
+  const star = starTierOf(league.user);
+  if (star) t.roster.forEach((pid) => { league.players[pid].hype = Math.min(100, league.players[pid].hype + star.hype); });
   return hireArticle(league, ti, rank, prior);
 }
 

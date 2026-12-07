@@ -83,7 +83,9 @@ function quoteBlock(m) {
   const sp = m.spotlight;
   const cite = h('cite', {}, `— ${ctx.coachName || 'the head coach'}, head coach`);
   const box = h('div', { class: 'osm-quote-box' });
-  if (!sp.quotes) fill(box, h('blockquote', { class: 'osm-quote' }, sp.quote, cite));
+  if (sp.press) fill(box, h('p', { class: 'osm-qhead' }, `FROM THE PRESS ROOM · ${sp.press.headline}`), h('blockquote', { class: 'osm-quote' }, sp.quote, cite),
+    h('ul', { class: 'osm-press-fx' }, sp.press.effects.map((x) => h('li', {}, x)))); // v0.56.0: the coach's press conference
+  else if (!sp.quotes) fill(box, h('blockquote', { class: 'osm-quote' }, sp.quote, cite));
   else if (sp.pick) fill(box, h('blockquote', { class: 'osm-quote' }, sp.quotes[sp.pick], cite),
     h('p', { class: `osm-boost is-${sp.pick}` }, `+${MD.boostAmount(sp.pick)} ${MD.boostLabel(sp.pick)} for your roster · weeks ${m.week + 1}–${m.week + MD.QUOTE_WEEKS}`));
   else fill(box, h('blockquote', { class: 'osm-quote' }, sp.quotes.aura, cite));
@@ -244,7 +246,7 @@ function preseasonPages(m) {
 // The coach's face: their photo, else their player icon, else the crest.
 function coachFace(photo, t) {
   if (photo) return h('img', { src: photo, alt: '', class: 'osm-coach-img' });
-  const ic = characters.get(profile.value.iconId);
+  const ic = characters.get(L?.user?.faceCid ?? profile.value.iconId); // v0.56.0: a former player keeps his face
   return ic ? avatar(ic, characters, 'card') : crest(t, 140);
 }
 

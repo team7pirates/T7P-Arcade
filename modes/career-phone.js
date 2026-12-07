@@ -12,7 +12,7 @@ const pick = (arr, rand = Math.random) => arr[Math.floor(rand() * arr.length)];
 const r1 = (x) => Math.round(x * 10) / 10;
 export const AGENT = { key: 'agent', name: 'Nia Vance (agent)', kind: 'agent', icon: '💼' };
 // ---------- Agents (v0.51.0) ----------
-// Picked when a career starts, locked for that save.
+// Picked when a career starts; from v0.56.0 signed for 1–3 seasons at a time (see Agent contracts).
 export const AGENTS = {
   sammy: { id: 'sammy', name: 'Sammy George', level: 'Easy', who: 'The loyal friend', icon: '🤙', dealPay: 0.8, barAdj: -8, maxTier: 2, arcs: 1,
     line: 'Small contracts and small brands, but no pressure. The team expects less and the coach trusts you sooner. Good for learning the mode.' },
@@ -25,9 +25,9 @@ export const agentOf = (L) => AGENTS[L.career?.agent] || AGENTS.nia;
 export const agentContact = (L) => { const a = agentOf(L); return { key: 'agent', name: `${a.name} (agent)`, kind: 'agent', icon: a.icon }; };
 // Each agent's voice.
 const VOICE = {
-  sammy: { hi: 'Yo! Sammy here, your agent and your friend. No pressure from me, ever. Just fight, have fun, and I\'ll handle the boring stuff.', offer: 'Got a little something for you.', drop: 'Ah, man. {brands} pulled out. Your Hype dipped under their bar. No big deal, we\'ll find more.', press: { humble: 'Perfect. Keep it simple, that\'s how you stay out of trouble.', funny: 'Ha! The fans loved that one.', confident: 'Easy there, superstar. Let the fighting do the talking.', fiery: 'Whoa. Maybe dial it back a little next time?' } },
-  nia: { hi: 'Welcome to the league. I\'m Nia, your agent. I handle the money and the brands; you handle the fighting. Text me if you need anything.', offer: '', drop: 'Bad news: {brands} dropped you. Your Hype fell under their bar.', press: { humble: 'Classy. Brands like classy.', funny: 'The clip is everywhere. Not bad.', confident: 'Bold. Now back it up.', fiery: 'Spicy. Let\'s hope it doesn\'t come back on us.' } },
-  hale: { hi: 'Khalil Hale. I don\'t take clients to lose money. I got you the big numbers; now earn them. I\'ll text you your goal every season. Hit it.', offer: 'Listen up, this one\'s real money.', drop: '{brands} walked. Your Hype fell under their bar. That\'s money on the floor. Fix it.', press: { humble: 'Humble doesn\'t sell sneakers. Next time, give them a headline.', funny: 'Cute. I need headlines, not jokes.', confident: 'THAT\'S what I\'m talking about. Keep the cameras on you.', fiery: 'Now we\'re talking. They\'ll be printing your name all week.' } },
+  sammy: { dealUp: 'Hey, our deal\'s up! No pressure, but I\'d love to keep going. Your call, friend.', stay: 'Yes! Team Sammy runs it back. 🤙', hi: 'Yo! Sammy here, your agent and your friend. No pressure from me, ever. Just fight, have fun, and I\'ll handle the boring stuff.', offer: 'Got a little something for you.', drop: 'Ah, man. {brands} pulled out. Your Hype dipped under their bar. No big deal, we\'ll find more.', press: { humble: 'Perfect. Keep it simple, that\'s how you stay out of trouble.', funny: 'Ha! The fans loved that one.', confident: 'Easy there, superstar. Let the fighting do the talking.', fiery: 'Whoa. Maybe dial it back a little next time?' } },
+  nia: { dealUp: 'Our contract is up. I\'d like to keep working with you, but you can shop around. Let me know.', stay: 'Good. Same deal, same work ethic. Let\'s go.', hi: 'Welcome to the league. I\'m Nia, your agent. I handle the money and the brands; you handle the fighting. Text me if you need anything.', offer: '', drop: 'Bad news: {brands} dropped you. Your Hype fell under their bar.', press: { humble: 'Classy. Brands like classy.', funny: 'The clip is everywhere. Not bad.', confident: 'Bold. Now back it up.', fiery: 'Spicy. Let\'s hope it doesn\'t come back on us.' } },
+  hale: { dealUp: 'Deal\'s up. I only re-sign winners. Decide fast.', stay: 'Smart choice. Now go earn me a bigger number.', hi: 'Khalil Hale. I don\'t take clients to lose money. I got you the big numbers; now earn them. I\'ll text you your goal every season. Hit it.', offer: 'Listen up, this one\'s real money.', drop: '{brands} walked. Your Hype fell under their bar. That\'s money on the floor. Fix it.', press: { humble: 'Humble doesn\'t sell sneakers. Next time, give them a headline.', funny: 'Cute. I need headlines, not jokes.', confident: 'THAT\'S what I\'m talking about. Keep the cameras on you.', fiery: 'Now we\'re talking. They\'ll be printing your name all week.' } },
 };
 export const voice = (L, k) => (VOICE[agentOf(L).id] || VOICE.nia)[k];
 
@@ -150,6 +150,11 @@ export function seasonPayday(L) {
   c.dealEarnings = r1((c.dealEarnings || 0) + out.deals);
   if (out.dropped.length) say(ph, agentContact(L), voice(L, 'drop').replace('{brands}', out.dropped.join(' and ')));
   out.goal = checkGoal(L);
+  // v0.56.0: one more season off the agent deal (not if Hale just walked: Nia's deal is new).
+  // A deal signed at the wrap-up starts counting next season (payday has already run).
+  const deal = agentDeal(L);
+  if (!out.goal?.dropped) { deal.left = Math.max(0, deal.left - 1); if (deal.left === 0) { c.agentUp = true; say(ph, agentContact(L), voice(L, 'dealUp') || 'Our deal is up. Stay with me, or find someone new. Your call.'); } }
+  out.agentUp = !!c.agentUp;
   // A big moment: Team7Pirates call (any agent).
   const s0 = (c.seasons || [])[0];
   if (s0 && (s0.roy || s0.champion) && !signedBrand(L, SPECIAL.id)) c.specialDue = true;
@@ -249,11 +254,46 @@ function checkGoal(L) {
     c.haleMult = Math.max(0.7, r1((c.haleMult || 1) - 0.1)); c.haleMiss = (c.haleMiss || 0) + 1;
     if (c.haleMiss >= 2) {
       c.agent = 'nia'; c.haleMult = 1; c.haleMiss = 0; c.droppedBy = L.season; g.dropped = true;
+      c.agentDeal = { left: FIRST_DEAL, years: FIRST_DEAL, since: L.season }; c.agentUp = false;
       say(ph, { key: 'hale-out', name: 'Khalil Hale', kind: 'agent', icon: '🦈' }, 'Two misses in a row. I don\'t do charity. We\'re done. Good luck out there.');
       say(ph, agentContact(L), 'Heard Hale cut you loose. His loss. I\'m Nia Vance, and I\'ll take you on: normal money, fair goals, no screaming.');
     } else say(ph, agentContact(L), `You missed the goal: ${goalText(g.kind, g).replace(/\.$/, '')}. Offers go down. Miss another one and I walk.`);
   }
   return g;
+}
+
+// ---------- Agent contracts (v0.56.0) ----------
+// You sign with an agent for 1–3 seasons (a new career starts with 2). When
+// the deal ends you re-sign or pick someone new. Leaving early costs a
+// buyout from your career earnings: 15% of your salary for each season left.
+export const AGENT_YEARS = [1, 2, 3];
+export const FIRST_DEAL = 2;
+export const BUYOUT_SHARE = 0.15;
+export function agentDeal(L) {
+  const c = L.career;
+  // Saves from before v0.56.0: the current agent's deal ends after this season.
+  if (!c.agentDeal) c.agentDeal = { left: 1, years: 1, since: null };
+  return c.agentDeal;
+}
+export const buyoutCost = (L) => r1(Math.max(1, R.capHit(C.me(L)) * BUYOUT_SHARE) * Math.max(1, agentDeal(L).left));
+export const canFireAgent = (L) => !L.career.agentUp && agentDeal(L).left > 0 && !L.career.retired;
+// Sign (or re-sign) with an agent. buyout: leaving the current deal early.
+export function signAgent(L, id, years, { buyout = false } = {}) {
+  const c = L.career; if (!AGENTS[id] || !AGENT_YEARS.includes(years)) return null;
+  const old = agentOf(L); const ph = phoneOf(L);
+  let paid = 0;
+  if (buyout) { paid = buyoutCost(L); c.earnings = r1(Math.max(0, (c.earnings || 0) - paid)); c.buyouts = r1((c.buyouts || 0) + paid); }
+  const same = old.id === id;
+  if (!same) {
+    say(ph, agentContact(L), buyout ? `You're buying out of our deal? Fine. ${paid} out of your pocket. Don't call me.` : 'So that\'s it. Good luck out there.');
+    c.agent = id; c.haleMult = 1; c.haleMiss = 0; c.goal = null;
+    ph.threads = (ph.threads || []).map((t) => (t.key === 'agent' ? { ...t, pending: null } : t)); // the old agent's offers go with him
+    say(ph, agentContact(L), voice(L, 'hi'));
+  } else say(ph, agentContact(L), voice(L, 'stay') || 'Good. Let\'s keep going.');
+  c.agentDeal = { left: years, years, since: L.season };
+  c.agentUp = false;
+  c.log.unshift({ season: L.season, text: same ? `Re-signed with ${AGENTS[id].name} for ${years} season${years > 1 ? 's' : ''}.` : `Signed with agent ${AGENTS[id].name} for ${years} season${years > 1 ? 's' : ''}${paid ? ` (buyout: ${paid})` : ''}.` });
+  return { id, years, paid };
 }
 
 // ---------- Retirement and the Hall of Fame ----------

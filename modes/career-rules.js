@@ -78,6 +78,7 @@ export function newCareer(chars, me, seed = Date.now()) {
     pid: p.pid, imported: !!me.import, background: me.import ? 'import' : (me.background || 'balanced'),
     games: [], trained: null, approach: 'balanced', season0: L.season, log: [], trust: (AGENT_RULES[me.agent] || AGENT_RULES.nia).trust,
     agent: AGENT_RULES[me.agent] ? me.agent : 'nia', hometown: Math.floor(Math.random() * L.teams.length),
+    agentDeal: { left: 2, years: 2, since: L.season }, // v0.56.0: the first agent deal (career-phone.js FIRST_DEAL)
   };
   // The off-season before your rookie year, up to draft night.
   O.startOffseason(L);

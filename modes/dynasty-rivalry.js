@@ -32,6 +32,7 @@ function add(L, a, b, n) {
   const k = R.heatKey(a, b);
   L.heat[k] = Math.max(0, Math.min(CAP, Math.round(((L.heat[k] || 0) + n) * 10) / 10));
 }
+export const addHeat = (L, a, b, n) => add(L, a, b, n); // v0.56.0: the coach's press conference can stoke a rivalry
 const closeGame = (r) => r && r.score && Math.min(...r.score) >= 1 && Math.abs(r.score[0] - r.score[1]) === 1;
 const loserOf = (g) => (g.result.winner === g.home ? g.away : g.home);
 

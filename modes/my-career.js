@@ -38,6 +38,9 @@ import { originalsGrid, faceTabs } from '../core/face-grid.js';
 import { panelClip, burst } from '../core/motion-art.js';
 import * as G from './career-gear.js';
 import * as OSM from './osm-reader.js';
+import * as V from './career-voice.js';
+import * as CC from './career-coach.js';
+import { go } from '../core/router.js';
 
 const auraShown = new Set(); // season wrap-ups that already showed the aura burst
 
@@ -63,7 +66,7 @@ const help = howToPlay('my-career', 'My Career', [
   'Trade requests: once a season, before the Week 8 deadline. Pick a team that wants you; a no costs trust.',
   'Your phone: your coach, your agent and your teammates text you; fans talk about you on Chirp; you post your big nights on Lenz; teammates snap you (snap back for a streak: +1 Aura for your next fight).',
   'Sponsorships: your agent brings brand deals. Up to 3 at once; each pays every season as long as your Hype is at its bar at season\'s end. Bigger brands come with more fame.',
-  'Your agent is your difficulty, picked at the start and kept all career. Sammy George (easy): small deals, no pressure, more coach trust. Nia Vance (medium): normal money and brands. Khalil Hale (hard): big money and the biggest brands, a goal every season, and he walks if you miss two in a row.',
+  'Your agent is your difficulty. The first deal is 2 seasons; when a deal ends you re-sign (1–3 seasons) or switch, and you can leave early for a buyout (15% of your salary per season left, from your career earnings). Sammy George (easy): small deals, no pressure, more coach trust. Nia Vance (medium): normal money and brands. Khalil Hale (hard): big money and the biggest brands, a goal every season, and he walks if you miss two in a row.',
   'Story scenes: once or twice a season something happens (a rival, a veteran, a sponsor, your contract year, an injury scare). You pick how to handle it. Effects are small, and no answer is always right.',
   'Press conferences: the week before each magazine issue, you answer two questions. How they landed shows only when the issue drops.',
   'The T7P Family: sign T7C, Pirate Cellular, T7P Productions and Team7Pirates across any of your careers. Progress is saved even if you delete a career.',
@@ -217,6 +220,26 @@ export async function render() {
       onClose: () => draw(),
     });
   }
+  // v0.56.0: agent deals. Pick an agent and a length (1–3 seasons).
+  function agentPicker({ buyout = false, onDone } = {}) {
+    const cur = CP.agentOf(L); const st = { years: 2 };
+    const box = h('div', { class: 'mc-agent-pick' });
+    const paint = () => fill(box,
+      h('div', { class: 'dy-field' }, h('span', { class: 'label-spaced' }, 'HOW LONG'), h('div', { class: 'dy-chips' }, CP.AGENT_YEARS.map((y) => h('button', { class: `dy-chip${st.years === y ? ' is-on' : ''}`, 'aria-pressed': String(st.years === y), onClick: () => { st.years = y; paint(); } }, `${y} season${y > 1 ? 's' : ''}`)))),
+      h('div', { class: 'mc-paths' }, Object.values(CP.AGENTS).filter((a) => !(buyout && a.id === cur.id)).map((a) => {
+        const stay = a.id === cur.id;
+        const line = stay ? `${a.name}, let's keep this going. ${st.years} more season${st.years > 1 ? 's' : ''}.` : `${a.name}, I want you on my side. ${st.years} season${st.years > 1 ? 's' : ''}.`;
+        return h('div', { class: `dy-option mc-agent-card${stay ? ' is-on' : ''}` },
+          h('b', {}, `${a.icon} ${a.name}`), h('span', { class: 'caption gold' }, `${a.level} · ${a.who}${stay ? ' · your agent now' : ''}`), h('span', { class: 'caption' }, a.line),
+          sayBtn(line, buyout ? `Buyout: ${CP.buyoutCost(L)} from your career earnings.` : null, async () => {
+            if (buyout && !(await confirmSheet({ title: `LEAVE ${cur.name.toUpperCase()}?`, message: `The buyout is ${CP.buyoutCost(L)}, taken from your career earnings (${(L.career.earnings || 0).toFixed(1)}). ${cur.name} keeps nothing else of yours.`, confirmLabel: 'Pay the buyout' }))) return;
+            CP.signAgent(L, a.id, st.years, { buyout }); sfx.play('correct'); await save();
+            toast(stay ? `Re-signed with ${a.name}.` : `${a.name} is your agent now.`); if (onDone) onDone();
+          }));
+      })));
+    paint();
+    return box;
+  }
   function agentPanel() {
     const a = CP.agentOf(L); const deals = L.career.deals || [];
     const fam = h('div', { class: 'mc-family' }, h('p', { class: 'caption muted' }, 'Loading…'));
@@ -229,6 +252,10 @@ export async function render() {
     return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'YOUR AGENT & SPONSORS'),
       h('div', { class: 'mc-scene-who' }, h('span', { class: 'mc-scene-icon', 'aria-hidden': 'true' }, a.icon), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, `${a.name} · ${a.level}`), h('span', { class: 'caption muted' }, a.who), h('span', { class: 'caption' }, a.line))),
       L.career.droppedBy ? h('p', { class: 'caption loss' }, `Khalil Hale dropped you after season ${L.career.droppedBy}.`) : null,
+      (() => { const d = CP.agentDeal(L); return h('p', { class: 'caption' }, L.career.agentUp ? '📝 Your deal is up: re-sign or pick a new agent at the season wrap-up.' : `📝 Deal: ${d.left} season${d.left === 1 ? '' : 's'} left (signed for ${d.years}).${L.career.buyouts ? ` Buyouts paid: ${L.career.buyouts}.` : ''}`); })(),
+      CP.canFireAgent(L) ? sayBtn('I want out of this deal.', `Leave ${a.name} early. Buyout: ${CP.buyoutCost(L)} from your career earnings (15% of your salary for each season left).`, () => {
+        sheet({ title: 'A NEW AGENT', content: h('div', {}, h('p', { class: 'caption muted' }, 'Who do you want instead?'), agentPicker({ buyout: true, onDone: () => { closeSheet(); drawHub(); } })) });
+      }, false, 'mc-say-wide') : null,
       L.career.hometown != null ? h('p', { class: 'caption muted' }, `🏠 Hometown team: ${team(L.career.hometown).name}. If they call in free agency, it's less money but the fans (and your Aura) love it.`) : null,
       h('p', { class: 'label-spaced' }, `SPONSORS · ${deals.length}/${CP.MAX_DEALS}`),
       deals.length ? h('ul', { class: 'dy-list' }, deals.map((d) => h('li', {}, h('span', { class: 'dy-list-text' }, h('span', {}, `${d.name}${d.family ? ' 🏴‍☠️' : ''}`), h('span', { class: 'caption muted' }, `${d.what} · ${d.per} a season · Hype ${d.bar}+ · ${d.left} left`)))))
@@ -317,7 +344,7 @@ export async function render() {
           h('div', { class: 'ff-cr-chips' }, [null, ...ROLES.filter((r) => r !== cr.role)].map((r) => h('button', { class: `dy-option dy-option-sm${cr.second === r ? ' is-on' : ''}`, onClick: () => { cr.second = r; sfx.play('pick'); go(); } }, r || 'None'))),
           cr.second ? h('p', { class: 'caption muted' }, `Second role perk: ${SECOND_PERKS[cr.second]}.`) : null),
         h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, `${cr.path === 'import' ? '3' : '4'}. YOUR AGENT`),
-          h('p', { class: 'caption muted' }, 'Your agent is your difficulty. You keep them for this whole career.'),
+          h('p', { class: 'caption muted' }, `Your agent is your difficulty. Your first deal is ${CP.FIRST_DEAL} seasons; then you re-sign or pick someone new.`),
           h('div', { class: 'mc-paths' }, Object.values(CP.AGENTS).map((a) => h('button', { class: `dy-option${cr.agent === a.id ? ' is-on' : ''}`, onClick: () => { cr.agent = a.id; sfx.play('pick'); go(); } },
             h('b', {}, `${a.icon} ${a.name}`), h('span', { class: 'caption gold' }, `${a.level} · ${a.who}`), h('span', { class: 'caption' }, a.line))))),
         h('section', { class: 'dy-panel' },
@@ -385,7 +412,7 @@ export async function render() {
         h('h2', { class: 'heading' }, `The ${team(p.team).name} select ${p.name}.`),
         h('p', { class: 'body-text' }, `A ${p.role} out of ${L.career.imported ? 'the Tower' : p.series}. Rookie deal: ${R.capHit(p)} a season for ${p.contract.years} seasons.`),
         p.draftPick <= C.TOP_PICK ? h('p', { class: 'dy-boost gold' }, `Top-${C.TOP_PICK} pick: they need you now. You start every game of your rookie season.`) : h('p', { class: 'caption muted' }, 'You\'ll have to earn your starts. Good grades build coach trust.'),
-        h('button', { class: 'btn btn-primary btn-wide', onClick: async (e) => { e.target.disabled = true; C.finishPreseason(L); await save(); sfx.play('correct'); tab = 'week'; draw(); } }, 'Start your rookie season'))
+        h('button', { class: 'btn btn-primary btn-wide', onClick: async (e) => { e.target.disabled = true; C.finishPreseason(L); await save(); sfx.play('correct'); tab = 'week'; draw(); } }, V.ROOKIE_GO))
         : h('section', { class: 'dy-panel has-clip mc-draft-live' }, panelClip('draft-stage'),
           h('div', { class: 'mc-me-row' }, face(p, 'lg'), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, p.name),
             h('span', { class: 'caption muted' }, `${p.role}${p.second ? ` / ${p.second}` : ''} · Power ${p.power}${p.pace ? '' : ` · max ${p.potential}`} · ${'★'.repeat(p.stars)}${'☆'.repeat(5 - p.stars)}`),
@@ -395,7 +422,7 @@ export async function render() {
             h('button', { class: 'btn btn-secondary', disabled: !clock, onClick: () => { draftPaused = !draftPaused; sfx.play('tap'); if (draftPaused) save(); drawDraft(); } }, draftPaused ? 'Resume' : 'Pause'),
             h('button', { class: 'btn btn-primary', disabled: !clock, onClick: async () => { stopDraft(); draftPaused = false; while (!C.drafted(L) && C.draftOne(L)); sfx.play(C.drafted(L) ? 'correct' : 'wrong'); await save(); drawDraft(); } }, 'Skip to my pick')),
           clock ? null : h('div', {}, h('p', { class: 'body-text' }, 'Nobody called your name. A team with cap room will sign you as an undrafted free agent.'),
-            h('button', { class: 'btn btn-primary btn-wide', onClick: async () => { C.finishPreseason(L); await save(); tab = 'week'; draw(); } }, 'Sign and start the season'))),
+            h('button', { class: 'btn btn-primary btn-wide', onClick: async () => { C.finishPreseason(L); await save(); tab = 'week'; draw(); } }, V.UNDRAFTED_GO))),
       h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'THE BOARD'),
         last.length ? h('ul', { class: 'dy-list' }, last.map((x, k) => { const q = L.players[x.pid]; return h('li', { class: `${q?.me ? 'is-you' : ''}${k === 0 && fresh ? ' mc-pick-new' : ''}` },
           h('span', { class: 'dy-num' }, x.round === 2 ? `R2·${x.pick - (o.r1 || 0)}` : `${x.pick}`), crest(team(x.team), 24),
@@ -533,16 +560,20 @@ export async function render() {
   }
   const stat = (k, v, sub = '') => h('span', { class: 'mc-stat' }, h('span', { class: 'caption muted' }, k), h('b', {}, String(v)), sub ? h('span', { class: 'caption muted' }, sub) : null);
 
+  // v0.56.0: you talk, they answer. A choice is your line (in quotes) with
+  // what it does in small print; the coach's answers show as his line.
+  const sayBtn = (text, effect, onClick, on = false, cls = '') => h('button', { class: `dy-option dy-option-sm mc-say${on ? ' is-on' : ''}${cls ? ` ${cls}` : ''}`, onClick }, h('b', {}, V.sayLine(text)), effect ? h('span', { class: 'caption' }, effect) : null);
+  const coachSays = (line, who = `Coach ${C.myTeam(L)?.coachName || ''}`) => h('div', { class: 'mc-talk-last mc-coach-line' }, h('span', { class: 'caption muted' }, `${who}:`), h('span', { class: 'body-text' }, V.sayLine(line)));
   function nextPanel() {
     const g = C.myGame(L);
     if (!g) {
       if (L.phase === 'playoffs' && L.playoffs.champion == null && C.myAlive(L)) {
         return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'PLAYOFFS'), h('p', { class: 'body-text' }, 'You have a bye this round.'),
-          h('button', { class: 'btn btn-primary btn-wide', onClick: async () => { R.simPlayoffs(L, true, C.myTeam(L).i); await save(); draw(); } }, 'Sim to your next game'));
+          h('button', { class: 'btn btn-primary btn-wide', onClick: async () => { R.simPlayoffs(L, true, C.myTeam(L).i); await save(); draw(); } }, V.BYE));
       }
       return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h gold' }, 'THE SEASON IS OVER FOR YOU'),
         h('p', { class: 'body-text' }, L.phase === 'playoffs' && C.myAlive(L) === false && L.playoffs?.seeds.includes(C.myTeam(L).i) ? 'Your playoff run is over.' : L.phase === 'playoffs' ? 'Your team missed the playoffs.' : ''),
-        h('button', { class: 'btn btn-primary btn-wide', onClick: async (e) => { e.target.disabled = true; const sum = C.closeSeason(L); sum.story = ST.seasonEnd(L); sum.pay = CP.seasonPayday(L); L.career.over = sum; await save(); draw(); } }, 'Awards night'));
+        h('button', { class: 'btn btn-primary btn-wide', onClick: async (e) => { e.target.disabled = true; const sum = C.closeSeason(L); sum.story = ST.seasonEnd(L); sum.pay = CP.seasonPayday(L); L.career.over = sum; await save(); draw(); } }, V.AWARDS));
     }
     const t = C.myTeam(L); const opp = team(g.home === t.i ? g.away : g.home);
     const starts = C.isStarter(L); const p = P();
@@ -553,33 +584,35 @@ export async function render() {
       h('div', { class: 'mc-vs' }, crest(t, 44), h('b', {}, `${t.abbr} ${t.w}-${t.l}`), h('span', { class: 'caption muted' }, g.home === t.i ? 'vs' : '@'), h('b', {}, `${opp.abbr} ${opp.w}-${opp.l}`), crest(opp, 44)),
       ...AR.arenaNote(L, g.home).map((x) => h('p', { class: 'caption dy-arena-note' }, `${x.startsWith('Altitude') ? '⛰️' : '📣'} ${L.teams[g.home].arena}: ${x}`)),
       R.isBigRivalry(g.home, g.away, L) ? h('p', { class: 'dy-trophy-line' }, R.isRivalry(g.home, g.away, L) ? `RIVALRY · ${R.isRivalry(g.home, g.away, L)[2].toUpperCase()} IS ON THE LINE` : `🔥 RIVALRY WEEK · HEAT ${Math.round(R.heatOf(L, g.home, g.away))}${R.heatOf(L, g.home, g.away) >= R.BLAZING ? ' · BAD BLOOD' : ''}`) : null,
-      p.injury > 0 ? h('p', { class: 'body-text' }, 'You\'re hurt. Your team plays without you this week.')
-        : starts ? h('p', { class: 'body-text' }, '✅ Coach has you in the lineup. Pick your approach.')
-          : h('p', { class: 'body-text' }, `🪑 Coach is starting someone else this week. (Your chance to start: about ${Math.round(C.startChance(L) * 100)}%. Good grades raise it.)`),
+      p.injury > 0 ? [coachSays(V.coachWeekLine('hurt', C.trainKey(L))), h('p', { class: 'caption muted' }, 'You\'re hurt. Your team plays without you this week.')]
+        : starts ? [coachSays(V.coachWeekLine('in', C.trainKey(L))), h('p', { class: 'caption muted' }, '✅ You\'re in the lineup. Tell him how you\'ll play it.')]
+          : [coachSays(V.coachWeekLine('bench', C.trainKey(L))), h('p', { class: 'caption muted' }, `🪑 Your chance to start: about ${Math.round(C.startChance(L) * 100)}%. Good grades raise it.`)],
       starts && p.injury <= 0 ? staminaBar(p, C.APPROACHES[ap]?.fatigue || 0) : null,
-      starts && p.injury <= 0 ? h('div', { class: 'mc-approach' }, Object.entries(C.APPROACHES).map(([k, a]) => h('button', { class: `dy-option dy-option-sm${ap === k ? ' is-on' : ''}`, onClick: async () => { L.career.approach = k; await save(); drawHub(); } }, h('b', {}, a.label), h('span', { class: 'caption' }, a.line)))) : null,
-      starts && p.injury <= 0 ? h('button', { class: 'btn btn-primary btn-wide', onClick: () => fight(g) }, 'Fight') : h('button', { class: 'btn btn-primary btn-wide', onClick: async () => { const e = C.simMyWeek(L); if (e) { CP.afterGame(L, e); const sm = ST.afterGame(L, e); if (sm.length) setTimeout(() => toast(sm.join(' ')), 900); } await save(); recap(e, g); } }, 'Sim the week'));
+      starts && p.injury <= 0 ? h('div', { class: 'mc-approach' }, Object.entries(C.APPROACHES).map(([k, a]) => sayBtn(V.APPROACH_SAY[k], `${a.label}: ${a.line}`, async () => { L.career.approach = k; await save(); drawHub(); }, ap === k))) : null,
+      starts && p.injury <= 0 ? h('button', { class: 'btn btn-primary btn-wide', onClick: () => fight(g) }, V.FIGHT) : h('button', { class: 'btn btn-primary btn-wide', onClick: async () => { const e = C.simMyWeek(L); if (e) { CP.afterGame(L, e); const sm = ST.afterGame(L, e); if (sm.length) setTimeout(() => toast(sm.join(' ')), 900); } await save(); recap(e, g); } }, p.injury > 0 ? V.SIM_HURT : V.SIM_BENCH));
   }
   function trainPanel() {
     if (!C.canTrain(L)) return h('p', { class: 'dy-boost is-train' }, P().injury > 0 ? '🩹 No training while you\'re hurt.' : '🏋️ You trained this week.');
-    return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'TRAIN THIS WEEK'),
-      h('div', { class: 'mc-train' }, Object.entries(C.TRAIN).map(([k, x]) => h('button', { class: 'dy-option dy-option-sm', onClick: async () => { const r = C.train(L, k); sfx.play('correct'); await save(); toast(`Training: ${r}.`); drawHub(); } }, h('b', {}, x.label), h('span', { class: 'caption' }, x.line)))));
+    return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'THE GYM'),
+      h('p', { class: 'caption muted' }, 'One session a week. What are you working on?'),
+      h('div', { class: 'mc-train' }, Object.entries(C.TRAIN).map(([k, x]) => sayBtn(V.TRAIN_SAY[k], `${x.label}: ${x.line}`, async () => { const r = C.train(L, k); sfx.play('correct'); await save(); toast(`Training: ${r}.`); drawHub(); }))));
   }
   function talkPanel() {
     const t = C.myTeam(L);
     const last = L.career.talk && L.career.talk.season === L.season ? L.career.talk : null;
-    const lastBox = last ? h('div', { class: `mc-talk-last${last.ok ? '' : ' is-no'}` }, h('span', { class: 'caption muted' }, `Coach ${last.coach}:`), h('span', { class: 'body-text' }, `"${last.line}"`), h('span', { class: 'caption' }, last.effect)) : null;
+    const lastBox = last ? h('div', { class: `mc-talk-last${last.ok ? '' : ' is-no'}` },
+      V.TALK_SAY[last.kind] ? [h('span', { class: 'caption muted' }, 'You:'), h('span', { class: 'body-text' }, V.sayLine(V.TALK_SAY[last.kind]))] : null,
+      h('span', { class: 'caption muted' }, `Coach ${last.coach}:`), h('span', { class: 'body-text' }, `"${last.line}"`), h('span', { class: 'caption' }, last.effect)) : null;
     if (!C.canTalk(L)) return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'TALK TO THE COACH'), lastBox, h('p', { class: 'caption muted' }, `You can talk to him again in ${Math.max(1, C.nextTalkWeek(L) - R.gameWeek(L))} week${C.nextTalkWeek(L) - R.gameWeek(L) === 1 ? '' : 's'}.`));
     return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, `TALK TO COACH ${t.coachName.toUpperCase()}`),
-      h('p', { class: 'caption muted' }, 'One talk every 3 weeks. Pick what you want from him.'),
-      h('div', { class: 'mc-train' }, Object.entries(C.TALKS).map(([k, x]) => h('button', { class: 'dy-option dy-option-sm', onClick: async () => { const r = C.talk(L, k); sfx.play(r?.ok ? 'correct' : 'wrong'); await save(); drawHub(); } }, h('b', {}, x.label), h('span', { class: 'caption' }, x.line)))),
+      h('p', { class: 'caption muted' }, 'His door is open once every 3 weeks. What do you say?'),
+      h('div', { class: 'mc-train' }, Object.entries(C.TALKS).map(([k, x]) => sayBtn(V.TALK_SAY[k], x.line, async () => { const r = C.talk(L, k); sfx.play(r?.ok ? 'correct' : 'wrong'); await save(); drawHub(); }))),
       lastBox);
   }
   function tradePanel() {
     if (!C.canAskTrade(L)) return null;
-    return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'REQUEST A TRADE'),
-      h('p', { class: 'caption muted' }, `Once a season, before the Week ${R.TRADE_DEADLINE} deadline. The front office says yes more often when you aren't starting or the coach doesn't trust you. A no costs 8 trust. Chance right now: about ${Math.round(C.tradeOdds(L) * 100)}%.`),
-      h('button', { class: 'btn btn-secondary', onClick: () => openTrade() }, 'See who wants you'));
+    return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'THE FRONT OFFICE'),
+      sayBtn(V.TRADE_ASK, `Request a trade. Once a season, before the Week ${R.TRADE_DEADLINE} deadline. They say yes more often when you aren't starting or the coach doesn't trust you. A no costs 8 trust. Chance right now: about ${Math.round(C.tradeOdds(L) * 100)}%.`, () => openTrade()));
   }
   function openTrade() {
     const list = C.tradeSuitors(L);
@@ -591,7 +624,7 @@ export async function render() {
           const r = C.askTrade(L, x); await save();
           if (r.ok) { sfx.play('correct'); toast(`Traded! You're a ${team(r.team).name} now.`); } else { sfx.play('wrong'); toast('The front office said no. Coach heard about it (trust −8).'); }
           drawHub();
-        } }, 'Ask for this')); }))
+        } }, V.TRADE_PICK)); }))
         : h('p', { class: 'body-text' }, 'Nobody has the cap room or the need for you right now. Try again next season.')) });
   }
   function logPanel() {
@@ -708,24 +741,26 @@ export async function render() {
     fill(root, header('Contract time', () => drawFiles()), h('div', { class: 'dy-content' },
       h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h gold' }, 'YOUR CONTRACT IS UP'),
         h('div', { class: 'mc-me-row' }, face(p, 'lg'), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, p.name), h('span', { class: 'caption muted' }, `Power ${p.power} · Hype ${p.hype} · you're asking about ${o.ask} a season`))),
-        h('p', { class: 'body-text' }, `${t.name} want you back. Coach trust (${C.trustOf(L)}) shapes their number: higher trust, better offer.`),
-        h('ul', { class: 'dy-list' }, offerRow({ ...o, stage: t.stage, former: true }, async () => { C.acceptResign(L); await save(); sfx.play('correct'); toast(`Re-signed with ${t.name}.`); draw(); }, 'Re-sign'))),
+        coachSays(V.agentOnResign(CP.agentOf(L).id, t.name, C.trustOf(L)), CP.agentOf(L).name),
+        h('p', { class: 'caption muted' }, `Coach trust (${C.trustOf(L)}) shapes their number: higher trust, better offer.`),
+        h('ul', { class: 'dy-list' }, offerRow({ ...o, stage: t.stage, former: true }, async () => { C.acceptResign(L); await save(); sfx.play('correct'); toast(`Re-signed with ${t.name}.`); draw(); }, V.RESIGN))),
       h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'OR TEST FREE AGENCY'),
-        h('p', { class: 'body-text' }, `Walk away and hear what the other teams offer after the draft. ${t.name} can still bid, but only if they have room left.`),
+        h('p', { class: 'caption muted' }, `Walk away and hear what the other teams offer after the draft. ${t.name} can still bid, but only if they have room left.`),
         h('button', { class: 'btn btn-secondary btn-wide', onClick: async () => {
           if (!(await confirmSheet({ title: 'TEST FREE AGENCY?', message: `You leave ${t.name}'s offer on the table. They may not have room for you later.`, confirmLabel: 'Test the market' }))) return;
           C.testMarket(L); await save(); draw();
-        } }, 'Test the market'))));
+        } }, V.TEST_MARKET))));
   }
   function drawMarket() {
     const p = P(); const offers = L.career.off.offers;
     fill(root, header('Free agency', () => drawFiles()), h('div', { class: 'dy-content' },
       h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h gold' }, 'YOUR OFFERS'),
-        h('p', { class: 'body-text' }, `${p.name} · Power ${p.power} · ${p.role}. Pick where you play next. "You'd be" is where you'd rank on that roster right now.`),
+        coachSays(V.agentOnMarket(CP.agentOf(L).id), CP.agentOf(L).name),
+        h('p', { class: 'caption muted' }, `${p.name} · Power ${p.power} · ${p.role}. Pick where you play next.`),
         h('ul', { class: 'dy-list mc-offers' }, offers.map((o, k) => offerRow(o, async () => {
           if (!(await confirmSheet({ title: `SIGN WITH ${team(o.team).name.toUpperCase()}?`, message: `${o.per} a season for ${o.years} season${o.years === 1 ? '' : 's'}.${o.former ? '' : ' New team, new coach: trust starts at 50.'}`, confirmLabel: 'Sign' }))) return;
           C.signWith(L, k); await save(); sfx.play('correct'); toast(`You're a ${team(o.team).name} now.`); tab = 'week'; draw();
-        }))))));
+        }, V.SIGN_HERE))))));
   }
 
   // ---------- Retired / Hall of Fame (v0.41.0) ----------
@@ -740,8 +775,41 @@ export async function render() {
         h('div', { class: 'mc-stats' }, stat('GAMES', r.totals.gp), stat('RECORD', `${r.totals.w}-${r.totals.l}`), stat('DAMAGE', fmt(r.totals.dmg)), stat('KO', r.totals.ko), stat('TITLES', r.titles), stat('EARNINGS', r.earnings.toFixed(1)))),
       tr.length ? h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h gold' }, `TROPHY CASE · ${tr.length}`),
         h('ul', { class: 'dy-list' }, tr.map((x) => h('li', {}, h('span', { class: 'dy-num' }, `S${x.season}`), h('span', { class: 'dy-list-text' }, h('span', {}, `${TROPHY_ICON[x.kind] || '🏅'} ${x.name}`)))))) : null,
+      coachPanel(r),
       h('button', { class: 'btn btn-secondary btn-wide', onClick: () => drawHall() }, 'The Hall'),
       h('button', { class: 'btn btn-primary btn-wide', onClick: () => drawFiles() }, 'Back to your files')));
+  }
+  // v0.56.0: from player to coach. The same league becomes a Dynasty save
+  // with you as the new coach (career-coach.js).
+  function coachPanel(r) {
+    if (L.career.coachSlot) return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, '📋 NOW COACHING'),
+      h('p', { class: 'body-text' }, `${P().name} took this league into Dynasty, save slot ${L.career.coachSlot}.`),
+      h('button', { class: 'btn btn-secondary', onClick: () => go('dynasty') }, 'Go to Dynasty'));
+    const tier = CC.starTier({ ...r, gpts: (L.career.trophies || []).filter((x) => x.kind === 'gpt').length }, CP.HOF_LINE);
+    return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h gold' }, '📋 WHAT\'S NEXT?'),
+      h('p', { class: 'caption muted' }, `Coach in this same league, in Dynasty: same teams, same history, your old teammates and rivals still fighting. Your last team gets the first call. ${CC.starPerk({ tier })}.`),
+      sayBtn('I\'m not done with this league. Put me on the sideline.', null, () => pickCoachSlot(), false, 'mc-say-wide'));
+  }
+  async function pickCoachSlot() {
+    const saves = await Promise.all([1, 2, 3].map((n) => store.get(CC.dynastySlotKey(n), null)));
+    const use = async (n) => {
+      const s0 = saves[n - 1];
+      if (s0 && !(await confirmSheet({ title: `REPLACE DYNASTY SLOT ${n}?`, message: s0.user ? `${s0.teams[s0.user.team].name}, season ${s0.season}, coached by ${s0.user.coach}. That save will be gone.` : 'That save will be gone.', confirmLabel: 'Replace it', danger: true }))) return;
+      closeSheet();
+      toast('Building your coaching job…');
+      await new Promise((res) => setTimeout(res, 30));
+      const D = CC.toCoachLeague(L, L.career.retired, CP.HOF_LINE);
+      await store.set(CC.dynastySlotKey(n), D);
+      await store.remove(`dynasty:photos:slot${n}`);
+      await store.set(CC.HANDOFF_KEY, { slot: n });
+      L.career.coachSlot = n; await save();
+      go('dynasty');
+    };
+    sheet({ title: 'PICK A DYNASTY SAVE SLOT', content: h('div', {},
+      h('p', { class: 'caption muted' }, 'Your coaching career goes in a Dynasty save slot. This career stays in the Hall either way.'),
+      h('ul', { class: 'dy-list' }, saves.map((s0, k) => h('li', {},
+        h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, `Slot ${k + 1}`), h('span', { class: 'caption muted' }, !s0 ? 'Empty' : s0.user ? `${s0.teams[s0.user.team].name} · season ${s0.season} · ${s0.user.coach}` : s0.pendingCoach ? `Coach ${s0.pendingCoach.name} (picking a team)` : 'Empty')),
+        h('button', { class: `btn ${s0 ? 'btn-secondary' : 'btn-primary'} btn-sm`, onClick: () => use(k + 1) }, s0 ? 'Replace' : 'Use this slot'))))) });
   }
   async function drawHall() {
     phone.show(false);
@@ -777,6 +845,10 @@ export async function render() {
         h('div', { class: 'btn-row' },
           CD.pending(L) ? h('button', { class: 'btn btn-primary', onClick: async (e) => { e.target.disabled = true; const res = await CD.collect(L); await save(); CV.showCollected(res, { after: () => draw() }); } }, 'Collect your cards') : null,
           h('button', { class: 'btn btn-secondary', onClick: () => openCards() }, 'Open the binder'))),
+      L.career.agentUp && !CP.mustRetire(L) ? h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h gold' }, 'YOUR AGENT DEAL IS UP'),
+        coachSays(CP.voice(L, 'dealUp'), CP.agentOf(L).name),
+        h('p', { class: 'caption muted' }, 'Re-sign or pick someone new before the off-season. Your agent is your difficulty: contracts, sponsors and how fast the coach trusts you.'),
+        agentPicker({ onDone: () => draw() })) : null,
       (s.story || []).length ? h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, '📖 STORYLINES'), h('ul', { class: 'mc-awards' }, s.story.map((x) => h('li', { class: 'body-text' }, x)))) : null,
       CP.canRetire(L) ? h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, CP.mustRetire(L) ? 'TIME TO HANG THEM UP' : 'RETIREMENT'),
         h('p', { class: 'body-text' }, CP.mustRetire(L) ? `Season ${p.career}. Your body is done. It's time.` : `Season ${p.career}. You can keep going (cards start to decline after season 5) or walk away now. Hall of Fame score so far: ${CP.hofScore(L)} (the line is ${CP.HOF_LINE}).`),
@@ -791,9 +863,9 @@ export async function render() {
             const b = await CARDS.load(); CARDS.addCards(b, [c]); await CARDS.save(b); toast('Your Hall of Fame card is in your binder.');
           }
           await save(); sfx.play('correct'); draw();
-        } }, 'Retire')) : null,
-      CP.mustRetire(L) ? null : h('section', { class: 'dy-panel' }, h('p', { class: 'body-text' }, p.contract && p.contract.left <= 1 ? `Your contract is up. ${team(s.team).name} will make you an offer, or you can test free agency.` : `Retirements, the draft and free agency run on their own. You're signed through ${p.contract ? `${p.contract.left - 1} more season${p.contract.left - 1 === 1 ? '' : 's'}` : 'next season'}.`),
-        h('button', { class: 'btn btn-primary btn-wide', onClick: async (e) => { e.target.disabled = true; e.target.textContent = 'Running the off-season…'; await new Promise((r) => setTimeout(r, 30)); C.beginOffseason(L); L.career.over = null; await save(); tab = 'week'; sfx.play('correct'); draw(); } }, p.contract && p.contract.left <= 1 ? 'Start the off-season (your contract is up)' : `Start season ${p.career + 1}`))));
+        } }, V.RETIRE)) : null,
+      CP.mustRetire(L) || L.career.agentUp ? null : h('section', { class: 'dy-panel' }, h('p', { class: 'body-text' }, p.contract && p.contract.left <= 1 ? `Your contract is up. ${team(s.team).name} will make you an offer, or you can test free agency.` : `Retirements, the draft and free agency run on their own. You're signed through ${p.contract ? `${p.contract.left - 1} more season${p.contract.left - 1 === 1 ? '' : 's'}` : 'next season'}.`),
+        h('button', { class: 'btn btn-primary btn-wide', onClick: async (e) => { e.target.disabled = true; e.target.textContent = 'Running the off-season…'; await new Promise((r) => setTimeout(r, 30)); C.beginOffseason(L); L.career.over = null; await save(); tab = 'week'; sfx.play('correct'); draw(); } }, p.contract && p.contract.left <= 1 ? V.CONTRACT_GO : CP.canRetire(L) ? V.KEEP_GOING(p.career + 1) : V.OFFSEASON_GO(p.career + 1)))));
   }
 
   draw();

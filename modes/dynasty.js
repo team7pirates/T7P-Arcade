@@ -16,6 +16,8 @@ import * as R from './dynasty-rules.js';
 import * as O from './dynasty-off.js';
 import * as MD from './dynasty-media.js';
 import * as OSM from './osm-reader.js';
+import * as PRESS from './dynasty-press.js';
+import * as CC from './career-coach.js';
 import { crest, trophy, heatBar, pAvatar, tinted, fmt, ROLE_CLASS } from './afl-view.js';
 import * as LG from './dynasty-legacy.js';
 import * as WK from './dynasty-weekly.js';
@@ -54,6 +56,7 @@ const help = howToPlay('dynasty', 'Dynasty', [
   'Off-season: retirements, awards night, re-sign (one Franchise Tag), up to 2 development upgrades, a two-round draft, then 3 rounds of free agency. Awards night also names a Rookie of the Year (up a dev trait) and breakout jumps for young cards who played most of the season (+3 Power, +5 max).',
   'Whispers (re-sign step): text up to 3 cards on other teams whose contracts ran out. If it works they skip re-signing and lean your way in free agency. If the texts leak it is a scandal: a cap fine, then your draft pick. AI teams tamper with your cards too, and you can report them.',
   'Media: OSM prints an issue every 3 weeks. The cover star and your spotlight player gain Aura. The Fight Night Dojo picks the big games every week.',
+  'Press conferences: the week before each issue, face the press on the League page. Two questions, four tones. Your boldest answer becomes OSM\'s quote: confident while winning gives +5 Aura for 3 weeks, fiery gives +2 Power (and heats up a coming rivalry), humble after losses gives +2 Power, funny goes viral (Hype) unless you\'re losing. Say "No comment" and OSM runs its own quote.',
   'Museum: every champion, award winner, rivalry trophy and Pantheon member. Your office wall and trophy shelf live on the Coach tab.',
   'The end of an era: when the last original character retires (around season 10), your dynasty is complete. It goes into the Hall of Coaches, and the save carries on into the New Era with made-up characters only.',
   'Your legacy carries into new saves: you can take any job, free agents like you more, and with 2+ Grails you get an extra season before the hot seat.',
@@ -154,6 +157,13 @@ export async function render() {
           hallCount ? h('button', { class: 'btn btn-secondary', onClick: drawHall }, `Hall of Coaches (${hallCount})`) : null),
         h('div', { class: 'dy-slots' }, saves.map((s, k) => {
           const n = k + 1;
+          if (s && !s.user && s.pendingCoach) { // v0.56.0: a retired My Career fighter, waiting to pick his team
+            return h('div', { class: 'dy-slot dy-panel' },
+              h('p', { class: 'label-spaced' }, `SLOT ${n}`),
+              h('p', { class: 'heading' }, `Coach ${s.pendingCoach.name}`),
+              h('p', { class: 'caption gold' }, 'FROM MY CAREER · PICK YOUR TEAM'),
+              h('button', { class: 'btn btn-primary', onClick: async () => { L = ID.migrate(AR.migrate(HN.migrate(RV.migrate(LG.migrate(MD.migrate(O.migrate(s))))))); slot = n; await startCoachTransfer(); } }, 'Continue'));
+          }
           if (!s || !s.user) {
             return h('div', { class: 'dy-slot dy-panel' },
               h('p', { class: 'label-spaced' }, `SLOT ${n}`),
@@ -182,6 +192,16 @@ export async function render() {
   // ---------- New dynasty ----------
   const draft = { name: '', quiz: {} };
   function startNew(n) { slot = n; draft.name = ''; draft.quiz = {}; drawName(); }
+  // v0.56.0: a retired My Career fighter takes over a team in his own league.
+  // His name is set and his "before coaching" answer is Former AFL star.
+  async function startCoachTransfer() {
+    const pc = L.pendingCoach;
+    draft.name = pc.name.startsWith('Coach ') ? pc.name : `Coach ${pc.name}`;
+    draft.quiz = { career: 'aflstar', star: pc.star };
+    draft.rep = LG.reputation(await store.get(LG.ARCHIVE_KEY, null));
+    drawQuiz(0);
+  }
+  const skipQ = (i) => R.QUIZ[i]?.key === 'career' && draft.quiz.career === 'aflstar';
 
   function drawName() {
     const input = h('input', { class: 'input', id: 'dy-name', maxlength: '24', autocomplete: 'off', spellcheck: 'false',
@@ -207,9 +227,10 @@ export async function render() {
     return Object.keys(counts).sort((a, b) => a.localeCompare(b));
   }
 
-  function drawQuiz(i) {
+  function drawQuiz(i, dir = 1) {
+    if (skipQ(i)) { if (i + dir >= 0 && i + dir < R.QUIZ.length) drawQuiz(i + dir, dir); else if (dir > 0) (L?.pendingCoach ? drawPick() : drawSim()); else drawSlots(); return; }
     const q = R.QUIZ[i];
-    const choose = (val) => { draft.quiz[q.key] = val; if (i + 1 < R.QUIZ.length) drawQuiz(i + 1); else drawSim(); };
+    const choose = (val) => { draft.quiz[q.key] = val; if (i + 1 < R.QUIZ.length) drawQuiz(i + 1); else if (L?.pendingCoach) drawPick(); else drawSim(); };
     let body;
     if (q.series) {
       body = h('div', { class: 'dy-series' }, seriesList().map((s) => h('button', { class: 'dy-option dy-option-sm', onClick: () => choose(s) }, s)));
@@ -217,7 +238,8 @@ export async function render() {
       body = h('div', { class: 'dy-options' }, q.options.map((o) => h('button', { class: 'dy-option', onClick: () => choose(o.id) },
         h('span', { class: 'heading' }, o.label), o.perk ? h('span', { class: 'caption muted' }, o.perk) : null)));
     }
-    fill(root, header(`COACH QUIZ · ${i + 1} OF ${R.QUIZ.length}`, () => (i ? drawQuiz(i - 1) : drawName())),
+    const total = R.QUIZ.filter((_, k) => !skipQ(k)).length; const at = R.QUIZ.slice(0, i + 1).filter((_, k) => !skipQ(k)).length;
+    fill(root, header(`COACH QUIZ · ${at} OF ${total}`, () => (i ? drawQuiz(i - 1, -1) : L?.pendingCoach ? drawSlots() : drawName())),
       h('div', { class: 'dy-wrap dy-narrow' },
         h('p', { class: 'label-spaced gold' }, draft.name.toUpperCase()),
         h('h2', { class: 'display-lg' }, q.q.toUpperCase()),
@@ -243,22 +265,25 @@ export async function render() {
   function drawPick() {
     const last = L.history[0];
     const big = draft.rep && draft.rep.dynasties > 0;
-    const jobs = big ? last.standings.map((x) => x.i) : R.openJobs(L);
+    const tr = L.pendingCoach ? CC.coachJobs(L) : null; // v0.56.0: your old team calls first
+    const jobs = tr ? (big ? [tr.first, ...last.standings.map((x) => x.i).filter((i) => i !== tr.first)].filter((i) => i != null) : tr.jobs) : big ? last.standings.map((x) => x.i) : R.openJobs(L);
     const champ = team(last.champion);
     fill(root, header('PICK YOUR TEAM', drawSlots),
       h('div', { class: 'dy-wrap' },
+        L.pendingCoach ? h('p', { class: 'caption gold' }, `🎓 ${CC.starPerk(L.pendingCoach.star)}.`) : null,
         h('div', { class: 'dy-lastseason dy-panel' },
           crest(champ, 56),
           h('div', {},
             h('p', { class: 'label-spaced gold' }, 'LAST SEASON'),
             h('p', { class: 'heading' }, `${champ.name} won the Celestial Grail, ${last.score[0]}–${last.score[1]} over ${team(last.runnerUp).name}.`),
-            h('p', { class: 'caption muted' }, big ? `Your legacy opens every door: all ${jobs.length} teams will take your call.` : `The four playoff teams aren't hiring. These ${jobs.length} are.`))),
+            h('p', { class: 'caption muted' }, tr ? `${L.pendingCoach.name} is done fighting. ${tr.first != null ? `${team(tr.first).name}, your last team, called first. ` : ''}${big ? `Your legacy opens every door: all ${jobs.length} teams will take your call.` : `The other playoff teams aren't hiring. These ${jobs.length} are.`}` : big ? `Your legacy opens every door: all ${jobs.length} teams will take your call.` : `The four playoff teams aren't hiring. These ${jobs.length} are.`))),
         h('div', { class: 'dy-jobs' }, jobs.map((ti) => {
           const t = team(ti); const s = last.standings.find((x) => x.i === ti);
           const star = players(t).sort((a, b) => b.power - a.power)[0];
-          return h('button', { class: 'dy-job', onClick: () => confirmJob(ti) },
+          return h('button', { class: `dy-job${tr && ti === tr.first ? ' is-first' : ''}`, onClick: () => confirmJob(ti) },
             crest(t, 52),
             h('span', { class: 'dy-job-text' },
+              tr && ti === tr.first ? h('span', { class: 'caption gold' }, 'FIRST CALL · YOUR OLD TEAM') : null,
               h('span', { class: 'dy-job-name' }, t.name),
               h('span', { class: 'caption muted' }, `${s.w}-${s.l} · ${R.DIVISIONS[t.div]} · ${R.STAGE_LABEL[t.stage]}`),
               h('span', { class: 'caption' }, `Star: ${star.name} (${star.power})`)));
@@ -287,6 +312,14 @@ export async function render() {
   async function takeJob(ti) {
     let article = R.hire(L, ti, draft.name, draft.quiz, draft.rep);
     if (L.user.rep) article = LG.bigNameArticle(L, ti, L.user.rep);
+    const pc = L.pendingCoach;
+    if (pc) { // v0.56.0: from player to coach
+      L.user.faceCid = pc.cid; L.user.formerPid = pc.pid;
+      const home = ti === pc.lastTeam;
+      article = { kind: 'YOUR HIRE', title: home ? `${pc.name} comes home to coach ${team(ti).name}` : `${pc.name} trades the ring for a clipboard`,
+        text: `${pc.star.seasons} season${pc.star.seasons === 1 ? '' : 's'}${pc.star.titles ? `, ${pc.star.titles} Celestial Grail${pc.star.titles === 1 ? '' : 's'}` : ''}${pc.star.hof ? ', a Hall of Fame career' : ''}. Now ${pc.name} runs ${team(ti).name}. ${home ? 'The fans already know the name.' : 'Some of the cards in that locker room used to fight against him.'}` };
+      delete L.pendingCoach;
+    }
     R.resetForSeason(L);
     L.user.expect = team(ti).stage;
     L.hireArticle = article;
@@ -575,10 +608,33 @@ export async function render() {
             ...tabbed('draft', [['top', 'TOP PROSPECTS'], ['mine', 'MY BOARD']], draftRoom))),
         h('div', { class: 'dy-mobile-extra' }, leadersPanel(), gppPanel(race))),
       h('aside', { class: 'dy-hub-right' },
+        pressPanel(),
         nextAction(),
         magBanner(),
         leadersPanel(),
         gppPanel(race))));
+  }
+
+  // ---------- v0.56.0: the press conference (the week before each issue) ----------
+  let pressSt = null; // { key, qs, tones }
+  function pressPanel() {
+    if (!PRESS.pressDue(L)) return null;
+    const k = `${L.season}:${L.week}`;
+    if (!pressSt || pressSt.key !== k) pressSt = { key: k, qs: PRESS.pressScene(L), tones: [] };
+    const st = pressSt;
+    return h('section', { class: 'dy-panel dy-press' },
+      h('h2', { class: 'dy-h gold' }, '🎤 PRESS CONFERENCE'),
+      h('p', { class: 'caption muted' }, `OSM's next issue drops after Week ${L.week}. Two questions. Your boldest answer becomes the magazine's quote, and how you said it shapes your roster for 3 weeks.`),
+      ...st.qs.map((q, qi) => h('div', { class: 'dy-press-q' },
+        h('p', { class: 'body-text' }, h('b', {}, `Q${qi + 1}. ${q.q}`)),
+        h('div', { class: 'dy-press-opts' }, q.options.map((o) => h('button', { class: `dy-option dy-option-sm mc-say${st.tones[qi] === o.id ? ' is-on' : ''}`, 'aria-pressed': String(st.tones[qi] === o.id), onClick: () => { st.tones[qi] = o.id; sfx.play('pick'); drawHub(); } },
+          h('span', { class: 'caption gold' }, o.tone.toUpperCase()), h('b', {}, `"${o.label}"`)))))),
+      h('div', { class: 'btn-row' },
+        h('button', { class: 'btn btn-secondary btn-sm', onClick: async () => { PRESS.skip(L); await save(); toast('No comment. OSM will run its own quote.'); drawHub(); } }, 'No comment'),
+        h('button', { class: 'btn btn-primary', disabled: st.tones.filter(Boolean).length < st.qs.length, onClick: async () => {
+          PRESS.answer(L, st.qs, st.tones); pressSt = null; sfx.play('correct'); await save();
+          toast('That\'s a wrap. See how it played when the issue drops after this week.'); drawHub();
+        } }, 'Face the press')));
   }
 
   // ---------- Weekly Recap and Weekly Preview ----------
@@ -1601,7 +1657,7 @@ export async function render() {
     const s = sheet({ title: `OFFER: ${p.name.toUpperCase()}`, content: body });
     const draw = () => {
       const it = O.interest(L, p, t, st);
-      const parts = [['Money', it.parts.money, 40], ['Winning', it.parts.winning, p.lowKey ? 26 : 18], ['Playing time', it.parts.time, p.lowKey ? 24 : 14], ['Teammates from their world', it.parts.friends, 8], ['Your coaching style', it.parts.style, 6], ['Spotlight (Hype + Aura)', it.parts.spotlight, p.lowKey ? 0 : 9], ['Your legacy', it.parts.legacy || 0, it.parts.legacy ? 8 : 0]].filter((x) => x[2]);
+      const parts = [['Money', it.parts.money, 40], ['Winning', it.parts.winning, p.lowKey ? 26 : 18], ['Playing time', it.parts.time, p.lowKey ? 24 : 14], ['Teammates from their world', it.parts.friends, 8], ['Your coaching style', it.parts.style, 6], ['Spotlight (Hype + Aura)', it.parts.spotlight, p.lowKey ? 0 : 9], ['Your legacy', it.parts.legacy || 0, it.parts.legacy ? 8 : 0], ['Your playing days', it.parts.star || 0, it.parts.star || 0]].filter((x) => x[2]);
       fill(body,
         h('div', { class: 'dy-offer-top' }, pAvatar(p, 'md'), h('div', {}, h('p', { class: 'heading' }, p.name), h('p', { class: 'caption muted' }, `${p.role} · Power ${p.power} · ${p.series} · season ${p.career}${p.lowKey ? ' · low-key' : ''}`),
           h('p', { class: 'caption' }, `Asks about ${Math.round(ask * 10) / 10} a season for ${O.wantYears(p)} season${O.wantYears(p) > 1 ? 's' : ''}`))),
@@ -1974,15 +2030,17 @@ export async function render() {
     const qbio = (key) => {
       const q = R.QUIZ.find((x) => x.key === key);
       if (q.series) return u.quiz.anime;
+      if (key === 'career' && u.quiz.career === 'aflstar') return 'Former AFL star';
       return q.options.find((o) => o.id === u.quiz[key])?.bio || '–';
     };
     const perks = [];
     const st = R.QUIZ[1].options.find((o) => o.id === u.quiz.style); if (st?.perk) perks.push(st.perk);
     const ca = R.QUIZ[2].options.find((o) => o.id === u.quiz.career); if (ca?.perk) perks.push(ca.perk);
+    if (u.quiz.career === 'aflstar') perks.push(CC.starPerk(u.quiz.star));
     perks.push(`${u.quiz.anime} cards +1 Power`);
     const rv = R.rival(L, u.team);
     const rivalLine = rv ? `${team(rv.team).coachName} (${team(rv.team).abbr}) · ${rv.trophy}` : 'None yet';
-    const icon = characters.get(profile.value.iconId);
+    const icon = characters.get(u.faceCid ?? profile.value.iconId); // v0.56.0: a former player keeps his face
     const shelf = MD.trophyShelf(L);
     const live = L.phase === 'season' || L.phase === 'playoffs';
     const cw = u.career.reduce((n, c) => n + c.w, 0) + (live ? t.w : 0); const cl = u.career.reduce((n, c) => n + c.l, 0) + (live ? t.l : 0);
@@ -2034,7 +2092,7 @@ export async function render() {
       tinted(t, t, 'dy-arena osm-cover-bg'),
       h('p', { class: 'osm-mast' }, 'OSM'),
       h('p', { class: 'osm-sub' }, `OTAKU SPORTS MAGAZINE · THE FINAL ISSUE OF AN ERA · SEASON ${lg.finishedSeason}`),
-      h('div', { class: 'osm-cover-star osm-coach-star' }, photo ? h('img', { src: photo, alt: '' }) : (characters.get(profile.value.iconId) ? avatar(characters.get(profile.value.iconId), characters, 'card') : crest(t, 160))),
+      h('div', { class: 'osm-cover-star osm-coach-star' }, photo ? h('img', { src: photo, alt: '' }) : (characters.get(L.user.faceCid ?? profile.value.iconId) ? avatar(characters.get(L.user.faceCid ?? profile.value.iconId), characters, 'card') : crest(t, 160))),
       h('div', { class: 'osm-cover-text' },
         h('p', { class: 'osm-kicker' }, 'COACH OF AN ERA'),
         h('h2', { class: 'osm-headline' }, lg.coach.toUpperCase()),
@@ -2530,6 +2588,13 @@ export async function render() {
   }
 
   await drawSlots();
+  // v0.56.0: coming straight from My Career (a retired fighter taking a coaching job).
+  const handoff = await store.get(CC.HANDOFF_KEY, null);
+  if (handoff) {
+    await store.remove(CC.HANDOFF_KEY);
+    const s0 = await store.get(slotKey(handoff.slot), null);
+    if (s0 && !s0.user && s0.pendingCoach) { L = ID.migrate(AR.migrate(HN.migrate(RV.migrate(LG.migrate(MD.migrate(O.migrate(s0))))))); slot = handoff.slot; await startCoachTransfer(); }
+  }
   help.showFirstTime();
   return root;
 }

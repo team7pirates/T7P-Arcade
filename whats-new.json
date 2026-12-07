@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.56.0",
+      "date": "2026-12-07",
+      "title": "My Career in your voice, agent deals, press rooms and coaching",
+      "items": [
+        "My Career now talks like a player: every choice is something you say to your coach, your agent or the front office, and they answer back. What it does is in small print underneath.",
+        "Agent deals: your first deal is 2 seasons. When it ends, re-sign for 1 to 3 seasons or pick a new agent. Want out early? Pay a buyout from your career earnings.",
+        "More press conference questions in My Career: game MVP, a rough night, your contract year, trade rumors, your rookie year, the GPT race and life as a veteran.",
+        "Dynasty press conferences: the week before each OSM issue, face the press on the League page. Your boldest answer becomes the magazine's quote, and how you said it boosts (or costs) your roster.",
+        "From player to coach: retire in My Career and take the same league into Dynasty as its coach. Your old team gets the first call, and the Former AFL star background grows with your career."
+      ]
+    },
+    {
       "version": "0.55.0",
       "date": "2026-12-07",
       "title": "Quick wins: the draft, the road to 99 and new trophies",

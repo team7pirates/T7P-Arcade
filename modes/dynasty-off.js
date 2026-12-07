@@ -641,6 +641,7 @@ export function interest(L, p, t, offer) {
   const buzz = roster(L, t).reduce((n, q) => n + q.hype + q.aura, 0) / Math.max(1, t.roster.length) / 2;
   parts.spotlight = p.lowKey ? 0 : clamp(buzz / 70, 0, 1) * clamp(p.aura / 60, 0.5, 1.4) * 9;
   if (L.user && t.i === L.user.team && L.user.rep) parts.legacy = LG.faPull(L.user.rep);
+  if (L.user && t.i === L.user.team && R.starTierOf(L.user)) parts.star = R.starTierOf(L.user).fa; // v0.56.0: a former AFL star
   // v0.29.0: tampering (yours or an AI team's) leaves the card leaning that way.
   if ((p.swayed?.season === L.season && p.swayed.team === t.i) || (p.tampered?.season === L.season && p.tampered.team === t.i)) parts.tamper = 14;
   const yrs = Math.abs((offer.years || wantYears(p)) - wantYears(p));

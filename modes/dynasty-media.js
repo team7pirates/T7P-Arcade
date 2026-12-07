@@ -8,6 +8,7 @@
 // and the Dojo's player to watch (+1). Hype stays with combat.
 
 import * as R from './dynasty-rules.js';
+import * as PR from './dynasty-press.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const MAX_ISSUES = 12;
@@ -172,7 +173,11 @@ export function makeIssue(L) {
         // The magazine runs one quote at random (Khalil: a choice would always be Aura).
         pick: R.nextRand(L) < 0.5 ? 'aura' : 'power',
       };
-      L.user.boost = { stat: spotlight.pick, season: L.season, from: week + 1, to: week + QUOTE_WEEKS, issue };
+      // v0.56.0: if the coach faced the press this week, his own words run
+      // instead, and the tones decide the boost (dynasty-press.js).
+      const pr = PR.settle(L, week);
+      if (pr) Object.assign(spotlight, { quotes: null, quote: pr.quote, pick: pr.stat, press: { headline: pr.headline, effects: pr.effects } });
+      L.user.boost = spotlight.pick ? { stat: spotlight.pick, season: L.season, from: week + 1, to: week + QUOTE_WEEKS, issue } : null;
     }
   }
   const mag = {
