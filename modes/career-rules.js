@@ -12,6 +12,7 @@ import * as G from './career-gear.js';
 import * as R from './dynasty-rules.js';
 import * as ID from './dynasty-identity.js';
 import * as O from './dynasty-off.js';
+import * as LN from './dynasty-loans.js';
 
 export const SLOTS = 3;
 export const slotKey = (n) => `career:slot${n}`;
@@ -257,7 +258,7 @@ export function coachReact(L, entry, rand = Math.random) {
 export function startsThisWeek(L) {
   const k = trainKey(L);
   if (L.career.startWeek?.k !== k) L.career.startWeek = { k, yes: R.nextRand(L) < startChance(L) };
-  return L.career.startWeek.yes && R.available(me(L));
+  return (L.career.startWeek.yes || !!me(L).loan) && R.available(me(L)); // v0.58.0: on loan, you start every week
 }
 export const isStarter = (L) => startsThisWeek(L);
 
@@ -344,13 +345,20 @@ export function finishGame(L, g, lineups, approach, res = null) {
   L.career.trust = Math.round(trustOf(L) + (agentRules(L).settle - trustOf(L)) * 0.06);
   const line = g.result.lines[p.pid] || null;
   const opp = g.home === t.i ? g.away : g.home;
+  // v0.58.0: a revenge game (on loan, against the team that loaned you out).
+  const revenge = !!(p.loan && opp === p.loan.from && played);
+  if (revenge && won) { L.career.trust = clamp(trustOf(L) + 3, 0, 100); p.hype = Math.min(100, p.hype + 2); L.career.log.unshift({ season: L.season, week: L.week, text: `Revenge game: beat ${L.teams[opp].name}, the team that loaned you out. +2 Hype, and their coach noticed (trust +3).` }); }
   const entry = { season: L.season, week: L.phase === 'playoffs' ? null : L.week, round: L.phase === 'playoffs' ? R.roundLabel(L.playoffs, g) : null, opp, won, score: won ? [Math.max(...g.result.score), Math.min(...g.result.score)] : [Math.min(...g.result.score), Math.max(...g.result.score)], played, approach: played ? approach : null, line, grade: gr, trust: trustOf(L), mvp: g.result.mvp === p.pid };
   L.career.games.unshift(entry);
   L.career.games = L.career.games.slice(0, 60);
+  if (revenge) entry.revenge = true;
   if (L.phase === 'season') {
     R.simWeek(L, false);
     entry.potw = playerOfWeek(L);
+    const wasLoan = !!p.loan;
     R.endWeek(L);
+    if (wasLoan && p.loan) loanRecallCheck(L);
+    if (wasLoan && !p.loan) L.career.loanRecap = loanRecap(L);
     L.career.trained = null;
   } else {
     R.simPlayoffs(L, true, t.i);
@@ -472,7 +480,9 @@ export function roleOn(L, t, p = me(L)) {
 }
 // Start the off-season and stop at re-signing if your deal is up.
 export function beginOffseason(L) {
-  O.startOffseason(L);
+  const wasLoan = !!me(L).loan;
+  O.startOffseason(L); // every loan ends here (dynasty-loans endAll)
+  if (wasLoan) L.career.loanRecap = loanRecap(L);
   const p = me(L);
   while (L.off.step !== 'resign' && L.off.step !== 'draft') O.nextStep(L);
   if (L.off.step === 'resign' && p.contract && p.contract.left <= 0) {
@@ -559,11 +569,61 @@ export function finishOffseason(L) {
 }
 export function nextSeason(L) { if (!beginOffseason(L)) return null; return L.career.off.stage; }
 
+// ---------- Loans (v0.58.0, dynasty-loans.js) ----------
+// On the bench (or in the rotation) before the Week 8 deadline, ask your coach
+// to send you somewhere you'll play. Teams that would start you make offers.
+// You start every week there. Your team can call you back once: when its
+// starter at your role gets hurt, when it's on a losing streak, or when you've
+// outgrown its starter.
+export function canRequestLoan(L) {
+  const p = me(L);
+  if (!(L.phase === 'season' && L.week <= R.TRADE_DEADLINE && myTeam(L))) return false;
+  if (p.loan || p.loanedSeason === L.season || topPickRookie(L)) return false;
+  return ['Bench', 'Rotation'].includes(standing(L));
+}
+export function loanSuitors(L) {
+  const p = me(L);
+  return LN.takers(L, p).slice(0, 4).map((t) => ({ team: t.i, stage: t.stage, w: t.w, l: t.l })); // they promise to start you
+}
+export function requestLoan(L, ti, length) {
+  const p = me(L); const from = myTeam(L);
+  const r = LN.loan(L, p.pid, ti, length);
+  if (!r.ok) return r;
+  L.career.log.unshift({ season: L.season, week: L.week, text: `Loaned to ${L.teams[ti].name} by ${from.name} (${length === 'half' ? `through Week ${r.until}` : 'the rest of the season'}). You start every week there.` });
+  L.career.startWeek = null;
+  return { ok: true, until: r.until };
+}
+// Your parent team may call you back (once).
+export const RECALL = { injury: 0.7, losing: 0.4, outgrown: 0.5 };
+function loanRecallCheck(L) {
+  const p = me(L); const ln = p.loan; if (!ln || ln.recalled || L.week > R.WEEKS) return null;
+  const parent = L.teams[ln.from];
+  const ps = parent.roster.map((pid) => L.players[pid]);
+  const five = R.aiStarters(L, parent);
+  const same = five.filter((q) => q.role === p.role).sort((a, b) => a.power - b.power)[0];
+  const rand = () => R.nextRand(L);
+  let why = null;
+  if (ps.some((q) => q.role === p.role && q.injury > 1 && q.power >= p.power - 6) && rand() < RECALL.injury) why = `Their ${p.role} starter got hurt. They need you.`;
+  else if (parent.streak <= -3 && rand() < RECALL.losing) why = `${parent.name} have lost ${-parent.streak} straight. They want a spark.`;
+  else if (same && p.power > same.power + 2 && rand() < RECALL.outgrown) why = `You've outgrown ${same.name}. They want you back in their five.`;
+  if (!why) return null;
+  ln.recalled = true;
+  LN.bringBack(L, p.pid, 'recall');
+  L.career.loanRecap = loanRecap(L, why);
+  L.career.startWeek = null;
+  return why;
+}
+function loanRecap(L, why = null) {
+  const p = me(L); const rec = (p.loanLog || [])[0]; if (!rec) return null;
+  L.career.log.unshift({ season: L.season, week: L.week, text: `Back from loan at ${L.teams[rec.to].name}: ${rec.gp} games, ${rec.w}-${rec.l}, Power ${rec.power0} → ${rec.power1}.` });
+  return { ...rec, note: why || (rec.why === 'season' ? 'The season\'s over, so the loan is too.' : rec.why === 'recall' ? 'Your team called you back.' : 'The loan ran out.'), coach: L.teams[rec.from].coachName, seen: false };
+}
+
 // ---------- Trade requests (v0.40.0) ----------
 // Once a season, before the Week 8 deadline. Pick a team that wants you; the
 // front office says yes more often when you're not starting or the coach
 // doesn't trust you. A no costs trust.
-export const canAskTrade = (L) => L.phase === 'season' && L.week <= R.TRADE_DEADLINE && L.career.tradeAsk !== L.season && !!myTeam(L);
+export const canAskTrade = (L) => L.phase === 'season' && L.week <= R.TRADE_DEADLINE && L.career.tradeAsk !== L.season && !!myTeam(L) && !me(L).loan;
 export function tradeSuitors(L) {
   const p = me(L); const mine = myTeam(L);
   const out = [];

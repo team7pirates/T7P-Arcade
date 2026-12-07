@@ -44,6 +44,7 @@ export function canRelease(L, pid) {
   const t = L.teams[L.user.team]; const p = L.players[pid];
   if (!isOpen(L)) return { ok: false, why: closedWhy(L) };
   if (!p || p.team !== t.i) return { ok: false, why: 'Not on your roster.' };
+  if (p.loan) return { ok: false, why: p.loan.to === t.i ? `${p.name} is here on loan. You can't cut him.` : 'He\'s out on loan.' }; // v0.58.0
   if (t.roster.length <= MIN_ROSTER) return { ok: false, why: `You need at least ${MIN_ROSTER} cards in season. Sign someone first.` };
   if (R.available(p) && healthy(L, t).length <= MIN_HEALTHY) return { ok: false, why: `You need at least ${MIN_HEALTHY} healthy cards. Cut an injured card or sign someone first.` };
   return { ok: true, dead: R.capHit(p) };
@@ -91,7 +92,7 @@ export function weekly(L, rand = Math.random) {
     if (rand() > CLAIM_CHANCE) continue;
     const fits = L.teams.filter((t) => t.i !== L.user.team && t.i !== p.waiver.from).map((t) => {
       const same = roster(L, t).filter((q) => q.role === p.role);
-      const worst = (same.length ? same : roster(L, t)).sort((a, b) => a.power - b.power)[0];
+      const worst = (same.length ? same : roster(L, t)).filter((q) => !q.loan).sort((a, b) => a.power - b.power)[0];
       return { t, worst };
     }).filter(({ t, worst }) => worst && p.power - worst.power >= CLAIM_EDGE
       && O.seriesCount(L, t, p.series, [worst.pid]) < R.MAX_PER_SERIES
@@ -112,7 +113,7 @@ export function weekly(L, rand = Math.random) {
 export function ensureFive(L) {
   if (!L.user || (L.phase !== 'season' && L.phase !== 'playoffs')) return [];
   const t = L.teams[L.user.team]; const out = [];
-  while (healthy(L, t).length < R.STARTERS && t.roster.length < R.ROSTER_SIZE) {
+  while (healthy(L, t).length < R.STARTERS && O.openSpots(L, t) > 0) { // v0.58.0: a card out on loan keeps his spot
     const p = pool(L).filter((q) => R.available(q) && q.power <= O.EMERGENCY_MAX_POWER && O.seriesCount(L, t, q.series) < R.MAX_PER_SERIES)[0];
     if (!p) break;
     O.signMinimum(L, t.i, p.pid, O.MIN_SALARY);

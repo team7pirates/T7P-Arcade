@@ -8,6 +8,7 @@
 
 import * as R from './dynasty-rules.js';
 import * as LG from './dynasty-legacy.js';
+import './dynasty-loans.js'; // v0.58.0: registers the loan hooks
 
 const { ROLES, CAP, ROSTER_SIZE, MAX_PER_SERIES, SCOUT_COST } = R;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -52,7 +53,8 @@ export function capCheck(L, t, per, drop = [], extra = 0) {
 // ---------- Small helpers ----------
 export const asking = (p) => R.payFor(p.power, p.hype, p.lowKey);
 export const capRoom = (L, t) => r1(R.capOf(t) - R.payroll(L, t));
-export const openSpots = (L, t) => ROSTER_SIZE - t.roster.length;
+// v0.58.0: a card loaned out still holds his spot; a card loaned in uses the loan slot.
+export const openSpots = (L, t) => ROSTER_SIZE - t.roster.filter((pid) => !(L.players[pid]?.loan && L.players[pid].loan.to === t.i)).length - (t.loansOut || []).length;
 // v0.36.0: with two draft picks your roster is often full by free agency, so
 // you can sign up to 2 over and cut back to 10 before the season starts.
 export const FA_OVER = 2;
@@ -235,6 +237,7 @@ export function classWorlds(L) {
 
 // ---------- 1. Start: age, contracts, cap check, retirements ----------
 export function startOffseason(L) {
+  if (R.hooks.endLoans) R.hooks.endLoans(L); // v0.58.0: every loan ends before the off-season
   for (const p of Object.values(L.players)) delete p.chamber; // v0.33.0: the Time Chamber empties
   migrate(L);
   L.phase = 'offseason';
@@ -850,6 +853,8 @@ export function evaluateTrade(L, ti, give, get, opts = {}) {
     if (up) return { ok: false, score: 0, why: `${up.name}'s contract is up. ${up.team === me.i ? 'Re-sign them first.' : 'They are headed to free agency.'}` };
   }
   if (gp.some((p) => p.injury > 0)) return { ok: false, score: 0, why: 'They won\'t take an injured card.' };
+  const lent = [...gp, ...tp].find((p) => p.loan); // v0.58.0
+  if (lent) return { ok: false, score: 0, why: `${lent.name} is on loan. Loaned cards can't be traded.` };
   const inV = gp.reduce((n, p) => n + tradeValue(L, p, them), 0);
   const outV = tp.reduce((n, p) => n + tradeValue(L, p, them), 0);
   const capAfter = R.payroll(L, them) - tp.reduce((n, p) => n + R.capHit(p), 0) + gp.reduce((n, p) => n + R.capHit(p), 0);
@@ -896,8 +901,8 @@ function aiTryTrade(L, rand) {
   const buyers = L.teams.filter((t) => t.stage === 'contender' && (!L.user || t.i !== L.user.team));
   if (!sellers.length || !buyers.length) return;
   const s = sellers[Math.floor(rand() * sellers.length)]; const b = buyers[Math.floor(rand() * buyers.length)];
-  const vet = roster(L, s).filter((p) => p.career >= 4 && p.injury <= 0 && !p.me).sort((x, y) => y.power - x.power)[0];
-  const kid = roster(L, b).filter((p) => p.career <= 2 && p.injury <= 0 && !p.me && p.pid !== vet?.pid).sort((x, y) => (y.potential - y.power) - (x.potential - x.power))[0];
+  const vet = roster(L, s).filter((p) => p.career >= 4 && p.injury <= 0 && !p.me && !p.loan).sort((x, y) => y.power - x.power)[0];
+  const kid = roster(L, b).filter((p) => p.career <= 2 && p.injury <= 0 && !p.me && !p.loan && p.pid !== vet?.pid).sort((x, y) => (y.potential - y.power) - (x.potential - x.power))[0];
   if (!vet || !kid) return;
   if (seriesCount(L, b, vet.series, [kid.pid]) >= MAX_PER_SERIES || seriesCount(L, s, kid.series, [vet.pid]) >= MAX_PER_SERIES) return;
   let sGain = tradeValue(L, kid, s) - tradeValue(L, vet, s);
@@ -921,6 +926,7 @@ function aiTryTrade(L, rand) {
 export function emergencyPickup(L, signPid, cutPid) {
   const t = L.teams[L.user.team];
   const p = L.players[signPid]; const cut = L.players[cutPid];
+  if (cut.loan) return { ok: false, why: `${cut.name} is on loan. You can't cut him.` }; // v0.58.0
   // v0.31.0: waiver-wire rules. Any free agent; depth cards cost the minimum.
   if (p.waiver?.season === L.season && p.waiver.from === t.i) return { ok: false, why: 'You cut him this season.' };
   if (seriesCount(L, t, p.series, [cutPid]) >= MAX_PER_SERIES) return { ok: false, why: `You'd have more than ${MAX_PER_SERIES} from ${p.series}.` };

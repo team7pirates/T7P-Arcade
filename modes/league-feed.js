@@ -45,6 +45,8 @@ const T = {
   coachWin: ['Proud of the fight tonight. On to the next.', 'That\'s how we drew it up.'],
   coachLoss: ['That one\'s on me. We\'ll be better.', 'We\'ll learn from it. Back to work Monday.'],
   rivalLenz: ['Week {wk}. {opp}. 🔒', 'Rivalry week hits different.', 'They know what time it is. {opp}, Week {wk}.', 'Bad blood. Good lighting. 📸'],
+  revenge: ['Week {wk}. {opp}. They sent me away to get better. 👀', 'Funny how the schedule works. See you Week {wk}, {opp}.', 'Loan or not, I remember who benched me.'],
+  revengeFans: ['{opp} fans are NOT ready', 'Revenge game. Clear your schedule. 🍿', 'Should\'ve played him 💀'],
   press: ['Read the quote. Cute. 🥱', 'Talk is cheap. See you in the ring.', 'Somebody\'s confident. We\'ll see.'],
 };
 
@@ -165,6 +167,17 @@ export function weekly(L, games = []) {
     if (big && rnd() < 0.5) {
       const ct = rnd() < 0.5 ? a : b; const opp = ct === a ? b : a;
       made.push(add(L, { app: 'chirp', kind: 'coach', ...coachBy(L, ct), text: fillIn(T.coachPre[Math.floor(rnd() * T.coachPre.length)], { opp: L.teams[opp].name }), likes: Math.round(300 + rnd() * 1500) }));
+    }
+  }
+
+  // 3b. v0.58.0: a loaned card about to face the team that loaned him out.
+  for (const g of nextGames(L)) {
+    for (const [ti, opp] of [[g.home, g.away], [g.away, g.home]]) {
+      for (const p of roster(L, ti)) {
+        if (!p.loan || p.loan.from !== opp || p.me) continue;
+        made.push(add(L, { app: 'chirp', kind: 'revenge', ...by(p, ti), targetTeam: opp, gameWeek: wk, text: fillIn(T.revenge[Math.floor(rnd() * T.revenge.length)], { opp: L.teams[opp].name, wk }), likes: likesFor(p, rnd, 1.4),
+          answers: [{ who: FANS[Math.floor(rnd() * FANS.length)], text: fillIn(T.revengeFans[Math.floor(rnd() * T.revengeFans.length)], { opp: L.teams[opp].abbr }) }] }));
+      }
     }
   }
 

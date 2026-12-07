@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "0.58.0",
+      "date": "2026-12-07",
+      "title": "Loans",
+      "items": [
+        "Dynasty: loan out a young card who isn't starting (first 3 seasons) for 6 weeks or the rest of the season, from Week 1 to the Week 8 deadline. You keep paying him, and the team that takes him has to start him.",
+        "Loan Watch in the Front Office: see how your loaned cards are doing, and recall one early if you need him (once).",
+        "Borrow a card too: every team has one loan slot. Start him every week. Bench him twice and he goes home.",
+        "AI teams loan their kids to each other, so watch the news.",
+        "My Career: stuck on the bench? Ask your coach for a loan. A team that will start you takes you, and you start every week there. Your team can call you back early if they need you.",
+        "Revenge games: a loaned card facing the team that sent him away posts about it all week, and the result makes the news. In My Career, win it for +2 Hype and +3 coach trust.",
+        "Every loan ends before the off-season, with a recap of the games, record and Power gained."
+      ]
+    },
+    {
       "version": "0.57.0",
       "date": "2026-12-07",
       "title": "The AFL comes alive on Chirp and Lenz",

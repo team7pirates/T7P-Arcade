@@ -41,6 +41,7 @@ import * as OSM from './osm-reader.js';
 import * as V from './career-voice.js';
 import * as CC from './career-coach.js';
 import * as LF from './league-feed.js';
+import * as LN from './dynasty-loans.js';
 import { go } from '../core/router.js';
 
 const auraShown = new Set(); // season wrap-ups that already showed the aura burst
@@ -65,6 +66,7 @@ const help = howToPlay('my-career', 'My Career', [
   'Awards night: Rookie of the Year, the GPT, breakout jumps. Then the off-season runs and your next season starts.',
   'Contracts: when your deal is up, your team makes an offer (better with more coach trust). Take it, or test free agency and pick from the teams that want you.',
   'Trade requests: once a season, before the Week 8 deadline. Pick a team that wants you; a no costs trust.',
+  'Loans: on the bench or in the rotation before the Week 8 deadline? Ask your coach for a loan. A team that would start you takes you for 6 weeks or the rest of the season, and you start every week there. Your team can call you back once (an injury at your role, a 3-game losing streak, or you outgrowing their starter). Beat them in a revenge game for +2 Hype and +3 trust. Every loan ends before the off-season.',
   'Your phone: your coach, your agent and your teammates text you; fans talk about you on Chirp; you post your big nights on Lenz; teammates snap you (snap back for a streak: +1 Aura for your next fight).',
   'Sponsorships: your agent brings brand deals. Up to 3 at once; each pays every season as long as your Hype is at its bar at season\'s end. Bigger brands come with more fame.',
   'Your agent is your difficulty. The first deal is 2 seasons; when a deal ends you re-sign (1–3 seasons) or switch, and you can leave early for a buyout (15% of your salary per season left, from your career earnings). Sammy George (easy): small deals, no pressure, more coach trust. Nia Vance (medium): normal money and brands. Khalil Hale (hard): big money and the biggest brands, a goal every season, and he walks if you miss two in a row.',
@@ -166,6 +168,7 @@ export async function render() {
   function storyScene() {
     if (sceneOpen || !live()) return;
     if (ST.revealDue(L)) { const r = ST.reveal(L); save(); if (r) showReveal(r); return; }
+    if (L.career.loanRecap && !L.career.loanRecap.seen) { showLoanRecap(L.career.loanRecap); return; } // v0.58.0
     const sc = ST.dueScene(L);
     if (!sc) return;
     save();
@@ -192,6 +195,49 @@ export async function render() {
         } }, h('b', {}, o.label)))));
     }
     setTimeout(() => sheet({ title: sc.title, content: box, onClose: () => { sceneOpen = false; } }), 250);
+  }
+  // v0.58.0: back from loan.
+  function showLoanRecap(r) {
+    r.seen = true; save(); sceneOpen = true;
+    const up = r.power1 - r.power0;
+    say(CP.phoneOf(L), { key: 'coach', name: `Coach ${r.coach}`, kind: 'coach', icon: '📋' }, r.why === 'recall' ? `We're bringing you back. ${r.note}` : up > 0 ? `Welcome back. You look stronger. Show me.` : 'Welcome back. Let\'s see what you learned.');
+    setTimeout(() => sheet({ title: 'BACK FROM LOAN', onClose: () => { sceneOpen = false; }, content: h('div', { class: 'mc-scene' },
+      h('p', { class: 'label-spaced gold' }, `${team(r.to).name.toUpperCase()} → ${team(r.from).name.toUpperCase()}`),
+      h('p', { class: 'body-text' }, r.note),
+      h('div', { class: 'mc-stats' }, stat('GAMES', r.gp), stat('RECORD', `${r.w}-${r.l}`), stat('DAMAGE', fmt(r.dmg)), stat('KO', r.ko), stat('POWER', `${r.power0} → ${r.power1}`, up > 0 ? `+${up}` : '')),
+      coachSays(r.why === 'recall' ? `We need you. ${r.note}` : up > 0 ? 'You look stronger. Show me.' : 'Welcome back. Let\'s see what you learned.', `Coach ${r.coach}`),
+      h('button', { class: 'btn btn-primary btn-wide', onClick: () => { closeSheet(); drawHubIfOpen(); } }, 'Back to work')) }), 250);
+  }
+  // v0.58.0: loans. Ask for one from the bench; while you're on loan, this shows where you are.
+  function loanPanel() {
+    const p = P();
+    if (p.loan) {
+      const ln = p.loan; const parent = team(ln.from);
+      const next = C.myGame(L); const opp = next ? (next.home === C.myTeam(L).i ? next.away : next.home) : null;
+      return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h gold' }, `🔁 ON LOAN AT ${C.myTeam(L).name.toUpperCase()}`),
+        h('p', { class: 'body-text' }, `From ${parent.name}. ${ln.length === 'half' ? `Through Week ${ln.until}.` : 'Through the end of the season.'} You start every week here.`),
+        h('p', { class: 'caption muted' }, `Power ${ln.base.power} → ${p.power} since you got here. ${ln.recalled ? '' : `${parent.name} can call you back once: if their ${p.role} starter gets hurt, they lose 3 straight, or you outgrow him.`}`),
+        opp === ln.from ? h('p', { class: 'dy-trophy-line' }, `🔥 REVENGE GAME THIS WEEK: ${parent.name.toUpperCase()}. WIN IT AND THEIR COACH NOTICES.`) : null);
+    }
+    if (!C.canRequestLoan(L)) return null;
+    return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, '🔁 LOAN'),
+      sayBtn('Coach, I need minutes. Send me somewhere I\'ll play.', `You're ${C.standing(L).toLowerCase()} here. Teams that would start you can take you on loan for ${LN.HALF} weeks or the rest of the season. You'd come back stronger, and your team can call you back once.`, () => openLoans(), false, 'mc-say-wide'));
+  }
+  function openLoans() {
+    const list = C.loanSuitors(L);
+    const go = async (ti, len) => {
+      const r = C.requestLoan(L, ti, len);
+      if (!r.ok) { toast(r.why); return; }
+      closeSheet(); sfx.play('correct'); await save();
+      say(CP.phoneOf(L), { key: 'coach', name: `Coach ${team(P().loan.from).coachName}`, kind: 'coach', icon: '📋' }, 'Go get minutes. Come back better.');
+      toast(`On loan at ${team(ti).name}. You start every week there.`); drawHub();
+    };
+    sheet({ title: 'WHO WOULD START YOU', content: h('div', {},
+      coachSays('Alright. Here\'s who called. Go play.'),
+      list.length ? h('ul', { class: 'dy-list' }, list.map((x) => { const t = team(x.team); return h('li', {}, crest(t, 32),
+        h('span', { class: 'dy-list-text' }, h('span', {}, `${t.name} · ${x.w}-${x.l}`), h('span', { class: 'caption muted' }, `${R.STAGE_LABEL[x.stage]} · you'd start`)),
+        h('span', { class: 'btn-row' }, h('button', { class: 'btn btn-secondary btn-sm', onClick: () => go(x.team, 'half') }, `${LN.HALF} weeks`), h('button', { class: 'btn btn-primary btn-sm', onClick: () => go(x.team, 'full') }, 'Rest of season'))); }))
+        : h('p', { class: 'body-text' }, 'Nobody has a loan slot and a starting spot for you right now. Try again next week.')) });
   }
   function showReveal(r) {
     sceneOpen = true;
@@ -679,7 +725,7 @@ export async function render() {
     fill(root, header(`Season ${P().career}`, () => drawFiles()), h('div', { class: 'dy-content' },
       meCard(),
       h('div', { class: 'dy-tabs', role: 'tablist' }, tabs.map(([k, l]) => h('button', { class: `dy-tab${tab === k ? ' is-on' : ''}`, role: 'tab', 'aria-selected': String(tab === k), onClick: () => { tab = k; drawHub(); } }, l))),
-      tab === 'osm' ? osmPanel() : tab === 'week' ? [magBanner(), potwLine(), storyPanel(), trainPanel(), nextPanel(), talkPanel(), tradePanel(), logPanel()] : tab === 'team' ? teamPanel() : tab === 'career' ? [agentPanel(), ...careerPanel()] : tab === 'calendar' ? [CALU.comingUpPanel(L, C.myTeam(L).i), CALU.calendarView(L, C.myTeam(L).i, { career: true })] : tab === 'locker' ? lockerPanel() : leaguePanel()));
+      tab === 'osm' ? osmPanel() : tab === 'week' ? [magBanner(), potwLine(), storyPanel(), loanPanel(), trainPanel(), nextPanel(), talkPanel(), tradePanel(), logPanel()] : tab === 'team' ? teamPanel() : tab === 'career' ? [agentPanel(), ...careerPanel()] : tab === 'calendar' ? [CALU.comingUpPanel(L, C.myTeam(L).i), CALU.calendarView(L, C.myTeam(L).i, { career: true })] : tab === 'locker' ? lockerPanel() : leaguePanel()));
   }
 
   // ---------- Fight ----------

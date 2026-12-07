@@ -153,7 +153,9 @@ export function payFor(power, hype = 50, lowKey = false) {
 }
 export const isSupermax = (per) => per >= maxDeal() * SUPERMAX_SHARE;
 export const capHit = (p) => (p.contract && p.contract.left > 0 ? Math.round((p.contract.total / p.contract.years) * 10) / 10 : 0);
-export const payroll = (league, team) => Math.round((team.roster.reduce((n, pid) => n + capHit(league.players[pid]), 0) + (team.dead || 0)) * 10) / 10;
+// v0.58.0: a loaned card's cap hit stays with the team that loaned him out (team.loansOut).
+export const payroll = (league, team) => Math.round((team.roster.reduce((n, pid) => { const p = league.players[pid]; return n + (p.loan && p.loan.to === team.i ? 0 : capHit(p)); }, 0)
+  + (team.loansOut || []).reduce((n, pid) => n + capHit(league.players[pid]), 0) + (team.dead || 0)) * 10) / 10;
 // This season's cap (the same for every team; it grows each season).
 export const capOf = () => capNow();
 export const supermaxCount = (league, team, skip = []) => team.roster.filter((pid) => !skip.includes(pid) && isSupermax(capHit(league.players[pid]))).length;
@@ -549,7 +551,8 @@ export function aiStarters(league, team) {
   const ps = team.roster.map((pid) => league.players[pid]).filter(available);
   // v0.42.0: a top-7 pick starts in his rookie season (the same rule My Career uses).
   const topRookie = (p) => p.career === 1 && p.draftPick != null && p.draftPick <= 7 && p.draftSeason === league.season - 1;
-  const score = (p) => effPower(league, p) - (p.fatigue > 60 ? 6 : 0) + (topRookie(p) ? 25 : 0);
+  // v0.58.0: a card on loan here was promised a start.
+  const score = (p) => effPower(league, p) - (p.fatigue > 60 ? 6 : 0) + (topRookie(p) ? 25 : 0) + (p.loan && p.loan.to === team.i ? 40 : 0);
   const chosen = [];
   for (const r of ROLES) {
     const best = ps.filter((p) => p.role === r && !chosen.includes(p)).sort((a, b) => score(b) - score(a))[0];
@@ -716,6 +719,8 @@ export function endWeek(league) {
   if (hooks.afterWeek) hooks.afterWeek(league, games);
   if (hooks.afterWeekWeekly) hooks.afterWeekWeekly(league, games);
   rankPower(league);
+  // v0.58.0: loans (dynasty-loans.js): returns, broken promises, AI loans.
+  if (hooks.loansWeekly) { try { league.loanEvents = hooks.loansWeekly(league, games, rand); } catch (e) { console.error(e); } }
   // v0.57.0: the league feed (league-feed.js), before the issue so Feed Watch sees this week.
   if (hooks.afterWeekFeed) { try { hooks.afterWeekFeed(league, games); } catch (e) { console.error(e); } }
   if (league.week % MAG_EVERY === 0 && hooks.issue) hooks.issue(league);

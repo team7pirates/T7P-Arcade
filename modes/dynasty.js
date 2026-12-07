@@ -4,7 +4,7 @@
 // 12-week season, win your division and chase the Zenith Clash.
 // Rules live in dynasty-rules.js; the off-season, trades and the draft in dynasty-off.js.
 
-import { h, fill, toast, avatar, sheet, confirmSheet } from '../core/ui.js';
+import { h, fill, toast, avatar, sheet, closeSheet, confirmSheet } from '../core/ui.js';
 import { profile } from '../core/profile.js';
 import { records } from '../core/records.js';
 import { store } from '../core/store.js';
@@ -18,6 +18,7 @@ import * as MD from './dynasty-media.js';
 import * as OSM from './osm-reader.js';
 import * as PRESS from './dynasty-press.js';
 import * as CC from './career-coach.js';
+import * as LN from './dynasty-loans.js';
 import { crest, trophy, heatBar, pAvatar, tinted, fmt, ROLE_CLASS } from './afl-view.js';
 import * as LG from './dynasty-legacy.js';
 import * as WK from './dynasty-weekly.js';
@@ -56,6 +57,7 @@ const help = howToPlay('dynasty', 'Dynasty', [
   'Off-season: retirements, awards night, re-sign (one Franchise Tag), up to 2 development upgrades, a two-round draft, then 3 rounds of free agency. Awards night also names a Rookie of the Year (up a dev trait) and breakout jumps for young cards who played most of the season (+3 Power, +5 max).',
   'Whispers (re-sign step): text up to 3 cards on other teams whose contracts ran out. If it works they skip re-signing and lean your way in free agency. If the texts leak it is a scandal: a cap fine, then your draft pick. AI teams tamper with your cards too, and you can report them.',
   'Media: OSM prints an issue every 3 weeks. The cover star and your spotlight player gain Aura. The Fight Night Dojo picks the big games every week.',
+  'Loans (Front Office): young cards (first 3 seasons) who aren\'t starting can go out on loan for 6 weeks or the rest of the season, from Week 1 to the Week 8 deadline. You keep paying him; the other team must start him. Recall him once if you need him. You can borrow one card too: start him every week, or after 2 benchings he goes home. Loaned cards can\'t be traded or cut, and every loan ends before the off-season.',
   'Press conferences: the week before each issue, face the press on the League page. Two questions, four tones. Your boldest answer becomes OSM\'s quote: confident while winning gives +5 Aura for 3 weeks, fiery gives +2 Power (and heats up a coming rivalry), humble after losses gives +2 Power, funny goes viral (Hype) unless you\'re losing. Say "No comment" and OSM runs its own quote.',
   'Museum: every champion, award winner, rivalry trophy and Pantheon member. Your office wall and trophy shelf live on the Coach tab.',
   'The end of an era: when the last original character retires (around season 10), your dynasty is complete. It goes into the Hall of Coaches, and the save carries on into the New Era with made-up characters only.',
@@ -816,7 +818,7 @@ export async function render() {
         return h('li', {}, h('button', { class: 'dy-rcard', onClick: () => playerSheet(p) },
           pAvatar(p, 'md'),
           h('span', { class: 'dy-rtext' },
-            h('span', { class: 'dy-rname' }, p.name, p.series === L.user.quiz.anime ? h('span', { class: 'dy-fav', title: 'Favorite anime: +1 Power' }, ' ♥') : null),
+            h('span', { class: 'dy-rname' }, p.name, p.series === L.user.quiz.anime ? h('span', { class: 'dy-fav', title: 'Favorite anime: +1 Power' }, ' ♥') : null, p.loan ? h('span', { class: 'dy-loan-tag', title: 'On loan: you promised to start him' }, ` ON LOAN · START HIM`) : null),
             h('span', { class: `caption ${ROLE_CLASS(p.role)}` }, `${p.role}${p.second ? ` / ${p.second}` : ''} · ${DEV_LABEL[p.dev]}`),
             h('span', { class: 'caption muted' }, `${p.contract.total} over ${p.contract.years} · cap hit ${R.capHit(p)} · ${p.contract.left} season${p.contract.left > 1 ? 's' : ''} left`)),
           h('span', { class: 'dy-rstats' },
@@ -961,6 +963,44 @@ export async function render() {
   // ---------- The Front Office tab ----------
   const trade = { ti: null, give: [], get: [], givePicks: [], getPicks: [] };
 
+  // ---------- v0.58.0: loans (dynasty-loans.js) ----------
+  function loansPanel() {
+    const t = me(); const out = LN.loanedOut(L, t); const inn = LN.loanedIn(L, t); const open = LN.windowOpen(L);
+    const since = (p) => { const b = p.loan.season === L.season ? p.loan.base : { gp: 0, w: 0, l: 0, power: p.loan.base.power }; return { gp: p.stats.gp - b.gp, w: p.stats.w - b.w, l: p.stats.l - b.l, up: p.power - b.power }; };
+    const span = (ln) => (ln.length === 'half' ? `Weeks ${ln.start}–${ln.until}` : `Week ${ln.start} to the end of the season`);
+    const doLoan = async (pid, to, len) => {
+      const r = LN.loan(L, pid, to, len);
+      if (!r.ok) { toast(r.why); return; }
+      sfx.play('correct'); await save(); closeSheet(); toast(`Loan done. ${len === 'half' ? `Back after Week ${r.until}.` : 'Back after the season.'}`); drawHub();
+    };
+    const lenBtns = (pid, to) => h('span', { class: 'btn-row' },
+      h('button', { class: 'btn btn-secondary btn-sm', onClick: () => doLoan(pid, to, 'half') }, `${LN.HALF} weeks`),
+      h('button', { class: 'btn btn-primary btn-sm', onClick: () => doLoan(pid, to, 'full') }, 'Rest of season'));
+    const findTeam = (p) => {
+      const list = LN.takers(L, p, { exclude: [t.i] }).slice(0, 6);
+      sheet({ title: `LOAN OUT ${p.name.toUpperCase()}`, content: h('div', {},
+        h('p', { class: 'caption muted' }, `These teams will start him. You keep paying his ${R.capHit(p)} cap hit. You can recall him once.`),
+        list.length ? h('ul', { class: 'dy-list' }, list.map((x) => h('li', {}, crest(x, 32),
+          h('span', { class: 'dy-list-text' }, h('span', {}, `${x.name} · ${x.w}-${x.l}`), h('span', { class: 'caption muted' }, `${R.STAGE_LABEL[x.stage]}${x.roster.some((pid) => L.players[pid].role === p.role) ? '' : ` · no ${p.role}: he's their guy`}`)),
+          lenBtns(p.pid, x.i)))) : h('p', { class: 'body-text' }, 'Nobody has a loan slot and a starting spot for him right now.')) });
+    };
+    const avail = open && inn.length < LN.MAX_IN ? L.teams.filter((x) => x.i !== t.i).flatMap((x) => LN.loanable(L, x)).filter((p) => LN.wouldStart(L, t, p)).sort((a, b) => b.power - a.power).slice(0, 8) : [];
+    const mine = open ? LN.loanable(L, t) : [];
+    return h('section', { class: 'dy-panel dy-loans' }, h('h2', { class: 'dy-h' }, '🔁 LOANS'),
+      h('p', { class: 'caption muted' }, `Young cards (first ${LN.YOUNG} seasons) who aren't starting can go out on loan for ${LN.HALF} weeks or the rest of the season. The team that loans him out keeps paying him; the team that takes him must start him. One loan in per team. ${open ? `Window open through Week ${R.TRADE_DEADLINE}.` : LN.windowWhy(L)}`),
+      out.length ? [h('p', { class: 'label-spaced gold' }, 'LOAN WATCH'), h('ul', { class: 'dy-list' }, out.map((p) => { const x = since(p); return h('li', {}, pAvatar(p),
+        h('span', { class: 'dy-list-text' }, h('span', {}, `${p.name} → ${team(p.loan.to).name}`), h('span', { class: 'caption muted' }, `${span(p.loan)} · ${x.gp} games, ${x.w}-${x.l} · Power ${p.loan.base.power} → ${p.power}${x.up > 0 ? ` (+${x.up})` : ''}`)),
+        h('button', { class: 'btn btn-secondary btn-sm', disabled: p.loan.recalled || L.phase !== 'season', onClick: async () => {
+          if (!(await confirmSheet({ title: `RECALL ${p.name.toUpperCase()}?`, message: 'He comes back now. You only get one recall per loan.', confirmLabel: 'Recall' }))) return;
+          const r = LN.recall(L, p.pid); if (!r.ok) { toast(r.why); return; } sfx.play('correct'); await save(); toast(`${p.name} is back.`); drawHub();
+        } }, 'Recall')); }))] : null,
+      inn.length ? [h('p', { class: 'label-spaced' }, 'ON LOAN HERE'), h('ul', { class: 'dy-list' }, inn.map((p) => h('li', {}, pAvatar(p),
+        h('span', { class: 'dy-list-text' }, h('span', {}, `${p.name} (from ${team(p.loan.from).abbr})`), h('span', { class: `caption ${p.loan.strikes ? 'loss' : 'muted'}` }, `${span(p.loan)} · you promised to start him${p.loan.strikes ? ` · benched ${p.loan.strikes}/${LN.STRIKES}: once more and he goes home` : ''}`)))))] : null,
+      mine.length ? [h('p', { class: 'label-spaced' }, 'LOAN OUT'), h('ul', { class: 'dy-list' }, mine.map((p) => pLine(p, h('button', { class: 'btn btn-secondary btn-sm', onClick: () => findTeam(p) }, 'Find a team'), `${p.role} · Power ${p.power} · season ${p.career} · not in your five`)))] : null,
+      avail.length ? [h('p', { class: 'label-spaced' }, 'AVAILABLE FOR LOAN'), h('ul', { class: 'dy-list' }, avail.map((p) => h('li', {}, pAvatar(p),
+        h('span', { class: 'dy-list-text' }, h('span', {}, `${p.name} · ${team(p.team).abbr}`), h('span', { class: 'caption muted' }, `${p.role} · Power ${p.power} · season ${p.career} · they keep paying him`)),
+        lenBtns(p.pid, t.i))))] : null);
+  }
   function drawOffice() {
     const t = me();
     const ps = players(t).sort((a, b) => R.capHit(b) - R.capHit(a));
@@ -986,7 +1026,7 @@ export async function render() {
       if (O.tradeOpen(L)) parts.push(tradePanel());
       else parts.push(h('p', { class: 'caption muted' }, O.tradeClosedWhy(L)));
     } else if (L.phase === 'season') {
-      parts.push(tradePanel(), pickupPanel());
+      parts.push(tradePanel(), loansPanel(), pickupPanel());
     } else {
       parts.push(h('p', { class: 'caption muted' }, O.tradeClosedWhy(L)));
     }
