@@ -122,12 +122,13 @@ export const awardTitle = (L, key) => (L.awardNames?.[key] ? `${R.AWARDS[key]} Â
 // ---------- Charts ----------
 // A team's wins by season (from the season rows' standings).
 export function winsBySeason(L, ti) {
-  return (L.history || []).map((r) => { const s = (r.standings || []).find((x) => x.i === ti); return s ? { s: r.season, w: s.w, l: s.l, champ: r.champion === ti, playoffs: (r.field || []).includes(ti) } : null; }).filter(Boolean);
+  const since = L.teams[ti]?.since || 0; // v0.49.0: a moved team starts a fresh history
+  return (L.history || []).filter((r) => r.season >= since).map((r) => { const s = (r.standings || []).find((x) => x.i === ti); return s ? { s: r.season, w: s.w, l: s.l, champ: r.champion === ti, playoffs: (r.field || []).includes(ti) } : null; }).filter(Boolean);
 }
 export function titlesByTeam(L) {
   const n = {};
-  for (const r of L.history || []) n[r.champion] = (n[r.champion] || 0) + 1;
-  return Object.entries(n).map(([t, c]) => ({ team: Number(t), n: c })).sort((a, b) => b.n - a.n);
+  for (const r of L.history || []) { const k = `${r.champion}:${R.eraAt(L.teams[r.champion], r.season)}`; n[k] = (n[k] || 0) + 1; }
+  return Object.entries(n).map(([k, c]) => { const [t, e] = k.split(':').map(Number); return { team: t, era: e, n: c }; }).sort((a, b) => b.n - a.n);
 }
 // Fighters with a career line to chart: your roster, the league's best, and
 // everyone in a Ring of Honor or the Pantheon who still has a record.

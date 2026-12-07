@@ -27,8 +27,8 @@ export const UPGRADE_MAX_RAISE = 6;          // per season, per step
 export const MIN_SALARY = 1;
 export const FA_ROUNDS = 3;
 export const FA_BAR = [66, 56, 42];          // interest a player needs to sign, by round
-export const OFF_STEPS = ['retire', 'awards', 'resign', 'upgrade', 'draft', 'fa', 'ready'];
-export const OFF_LABEL = { legacy: 'Legacy', fired: 'New job', retire: 'Retirements', awards: 'Awards night', resign: 'Re-sign', upgrade: 'Upgrades', draft: 'The draft', fa: 'Free agency', ready: 'New season' };
+export const OFF_STEPS = ['retire', 'awards', 'moves', 'resign', 'upgrade', 'draft', 'fa', 'ready'];
+export const OFF_LABEL = { legacy: 'Legacy', fired: 'New job', retire: 'Retirements', awards: 'Awards night', moves: 'Team moves', resign: 'Re-sign', upgrade: 'Upgrades', draft: 'The draft', fa: 'Free agency', ready: 'New season' };
 
 // Newcomer names: any culture, any world (Khalil's rule).
 const NF = ['Kaito', 'Marcus', 'Aiko', 'Diego', 'Lena', 'Kwame', 'Yuna', 'Theo', 'Soren', 'Priya', 'Jalen', 'Mika', 'Rafael', 'Hana', 'Idris', 'Elio',
@@ -319,6 +319,7 @@ export function nextStep(L) {
   o.step = list[Math.min(list.length - 1, i + 1)];
   if (o.step === 'draft' && !o.order) setDraftOrder(L);
   if (o.step === 'fa' && !o.fa) openFreeAgency(L);
+  if (o.step === 'moves' && R.hooks.movesWindow) R.hooks.movesWindow(L); // v0.49.0
   if (o.step === 'resign' && R.hooks.tamperWindow) R.hooks.tamperWindow(L);
   return o.step;
 }
@@ -777,7 +778,7 @@ export function startNextSeason(L) {
 // ---------- In season: trades (deadline after Week 8) ----------
 // Trades: in season through the deadline, and again in the off-season until
 // draft day (v0.20.0).
-export const PRE_DRAFT = ['fired', 'retire', 'legacy', 'awards', 'resign', 'upgrade', 'draft'];
+export const PRE_DRAFT = ['fired', 'retire', 'legacy', 'awards', 'moves', 'resign', 'upgrade', 'draft'];
 export const offseasonTrades = (L) => L.phase === 'offseason' && PRE_DRAFT.includes(L.off?.step);
 export const tradeOpen = (L) => (L.phase === 'season' && L.week <= R.TRADE_DEADLINE) || offseasonTrades(L);
 // Draft day (v0.23.0): the slots still to be picked trade as 'd<slot>'.

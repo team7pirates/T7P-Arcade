@@ -23,6 +23,10 @@ import './dynasty-media.js';
 import './dynasty-rivalry.js';
 import './dynasty-honors.js';
 import * as AR from './dynasty-arena.js';
+import * as ID from './dynasty-identity.js';
+import * as CAL from './dynasty-calendar.js';
+import * as CALU from './dynasty-calendar-ui.js';
+import { say, lenzPost } from '../core/phone-core.js';
 import * as C from './career-rules.js';
 import * as CP from './career-phone.js';
 import { createPhone } from '../core/phone-ui.js';
@@ -34,7 +38,7 @@ const auraShown = new Set(); // season wrap-ups that already showed the aura bur
 
 const NAME_MAX = 20;
 const fmt = (n) => Math.round(n).toLocaleString();
-const crestUrl = (t) => `art/afl/crests/${t.crest}.webp`;
+const crestUrl = (t) => R.crestSrc(t);
 const crest = (t, size = 32) => h('img', { class: 'dy-crest', src: crestUrl(t), alt: '', width: size, height: size, style: `width:${size}px;height:${size}px` });
 const TROPHY_ICON = { title: '🏆', gpt: '👑', roy: '🌟', role: '🎖️', allafl: '⭐', awakening: '🔥', phoenix: '🐦‍🔥', breakout: '📈', potw: '🏅' };
 const ROLE_CLASS = (r) => `role-${(r || '').toLowerCase()}`;
@@ -59,7 +63,7 @@ const help = howToPlay('my-career', 'My Career', [
 export async function render() {
   await profile.update({ lastMode: 'my-career' });
   let slot = profile.value.careerSlot || 1;
-  let L = O.renameSecrets(await store.get(C.slotKey(slot), null)); if (L) AR.migrate(L);
+  let L = O.renameSecrets(await store.get(C.slotKey(slot), null)); if (L) { AR.migrate(L); ID.migrate(L, true); }
   const root = h('section', { class: 'screen mode career dynasty' });
   let fightView = null;
   const live = () => !!(L && L.career && !L.career.retired && C.me(L).team != null);
@@ -88,18 +92,7 @@ export async function render() {
   root._cleanup = () => { closeSheet(); if (fightView) fightView.stop(); phone.destroy(); };
   function careerCalendar() {
     if (!live()) return [];
-    const t = C.myTeam(L); const out = [];
-    if (L.phase === 'season') {
-      for (let w = L.week; w <= Math.min(R.WEEKS, L.week + 5); w += 1) {
-        const g = L.schedule[w - 1]?.find((x) => x.home === t.i || x.away === t.i);
-        if (!g) continue;
-        const opp = L.teams[g.home === t.i ? g.away : g.home];
-        out.push({ when: `WEEK ${w}`, title: `${g.home === t.i ? 'vs' : 'at'} ${opp.name}`, text: `${opp.w}-${opp.l}${w === L.week ? ' · next up' : ''}`, tag: w === L.week ? 'callout' : '' });
-        if (w === R.TRADE_DEADLINE) out.push({ when: `WEEK ${w}`, title: 'Trade deadline', text: 'Last week to ask for a trade', tag: 'deal' });
-      }
-      out.push({ when: `AFTER WK ${R.WEEKS}`, title: 'Playoffs', text: '10 teams, play-in first', tag: 'boss' });
-    } else if (L.phase === 'playoffs') out.push({ when: 'NOW', title: 'Playoffs', text: 'One and done', tag: 'boss' });
-    return out;
+    return CAL.phoneRows(L, C.myTeam(L).i, { career: true }); // v0.50.0
   }
   function careerWallet() {
     if (!live()) return null;
@@ -127,9 +120,30 @@ export async function render() {
   let tab = 'week';
   let gearToasted = false;
 
+  // v0.49.0: one off-season, your team might just relocate. Your player never
+  // starts a move; the front office does. A story scene, then your agent and Lenz.
+  function movedScene() {
+    const p = C.me(L);
+    const m = (L.moves || []).find((x) => x.team === p.team && x.season === L.season - 1 && !x.seenByMe);
+    if (!m) return;
+    m.seenByMe = true;
+    const t = L.teams[m.team]; const ph = CP.phoneOf(L);
+    say(ph, CP.AGENT, `You saw the news? ${m.from} are gone. We're the ${m.to} now, playing in ${m.city}. I already called the front office: your contract moves with the team, same money, same years. New city means new fans to win. Let's give them a show.`);
+    lenzPost(ph, { who: t.abbr.toLowerCase() + '_official', icon: '🏟️', art: R.crestSrc(t), verified: true, caption: `New city. Same fight. Welcome to ${m.city}. 🏟️ #${t.abbr}`, likes: 4200 + Math.round(Math.random() * 3000), when: `Season ${L.season}`, comments: [{ who: 'aflwatcher', text: `Can't believe ${m.fromPlace} lost their team.` }, { who: 'newfan_' + m.city.split(' ')[0].toLowerCase(), text: 'We finally have a team!!' }] });
+    save();
+    setTimeout(() => sheet({ title: 'YOUR TEAM IS MOVING', content: h('div', { class: 'dy-idb-sheet' },
+      crest(t, 72),
+      h('p', { class: 'label-spaced gold' }, 'BREAKING NEWS'),
+      h('h2', { class: 'display-md' }, `The ${m.from} are now the ${m.to}`),
+      h('p', { class: 'body-text' }, `Over the off-season the front office packed up and moved to ${m.city} (${m.region}). Home games are at ${t.arena} now. About ${m.kept}% of the old fans are making the trip; everyone else is waiting to see if you're worth cheering for.`),
+      h('p', { class: 'caption muted' }, `The team's old history stays in ${m.fromPlace}. Your own stats and trophies come with you. Your agent texted you.${m.altitude ? ' And the new arena sits at altitude: visitors hate it.' : ''}${m.lostAltitude ? ' The altitude stayed on the mountain.' : ''}`),
+      h('button', { class: 'btn btn-primary btn-wide', onClick: () => closeSheet() }, `Let's go, ${m.city}`)) }), 200);
+  }
+
   function draw() {
     phone.show(live());
     if (live() && L.phase === 'season' && L.career.phonedSeason !== L.season) { L.career.phonedSeason = L.season; CP.seasonStart(L); save(); }
+    if (live() && L.phase === 'season') movedScene();
     if (L?.career?.retired) return drawRetired();
     if (!L) return drawFiles();
     if (L.career.off?.stage === 'resign') return drawResign();
@@ -151,7 +165,7 @@ export async function render() {
         h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, p ? p.name : `File ${n}`),
           h('span', { class: 'caption muted' }, !p ? 'Empty' : x.career.retired ? `Retired${x.career.retired.hof ? ' · Hall of Famer' : ''} · ${x.career.retired.seasons} seasons` : p.team != null ? `${x.teams[p.team].name} · Season ${p.career} · Power ${p.power}` : 'Draft night')),
         h('span', { class: 'btn-row' },
-          h('button', { class: 'btn btn-primary btn-sm', onClick: async () => { slot = n; await profile.update({ careerSlot: n }); L = O.renameSecrets(x); L ? draw() : drawCreate(); } }, p ? 'Continue' : 'New career'),
+          h('button', { class: 'btn btn-primary btn-sm', onClick: async () => { slot = n; await profile.update({ careerSlot: n }); L = O.renameSecrets(x); if (L) { AR.migrate(L); ID.migrate(L, true); } L ? draw() : drawCreate(); } }, p ? 'Continue' : 'New career'),
           p ? h('button', { class: 'btn btn-secondary btn-sm', onClick: async () => {
             if (!(await confirmSheet({ title: 'DELETE THIS CAREER?', message: `${p.name}'s career is gone for good.`, confirmLabel: 'Delete', danger: true }))) return;
             await store.remove(C.slotKey(n)); if (n === slot) L = null; drawFiles();
@@ -449,13 +463,13 @@ export async function render() {
       R.standings(L).findIndex((x) => x.i === t.i) >= 12 ? h('p', { class: 'caption muted' }, `${t.name}: ${R.standings(L).findIndex((x) => x.i === t.i) + 1}th`) : null);
   }
   function drawHub() {
-    const tabs = [['week', 'THIS WEEK'], ['team', 'MY TEAM'], ['league', 'LEAGUE'], ['career', 'CAREER'], ['locker', G.newlyUnlocked(L).length ? 'LOCKER •' : 'LOCKER']];
+    const tabs = [['week', 'THIS WEEK'], ['team', 'MY TEAM'], ['league', 'LEAGUE'], ['career', 'CAREER'], ['calendar', 'CALENDAR'], ['locker', G.newlyUnlocked(L).length ? 'LOCKER •' : 'LOCKER']];
     const fresh = G.newlyUnlocked(L);
     if (fresh.length && !gearToasted && tab !== 'locker') { gearToasted = true; toast(`New gear in your Locker: ${fresh.map((g) => g.name).join(', ')}.`); }
     fill(root, header(`Season ${P().career}`, () => drawFiles()), h('div', { class: 'dy-content' },
       meCard(),
       h('div', { class: 'dy-tabs', role: 'tablist' }, tabs.map(([k, l]) => h('button', { class: `dy-tab${tab === k ? ' is-on' : ''}`, role: 'tab', 'aria-selected': String(tab === k), onClick: () => { tab = k; drawHub(); } }, l))),
-      tab === 'week' ? [potwLine(), trainPanel(), nextPanel(), talkPanel(), tradePanel(), logPanel()] : tab === 'team' ? teamPanel() : tab === 'career' ? careerPanel() : tab === 'locker' ? lockerPanel() : leaguePanel()));
+      tab === 'week' ? [potwLine(), trainPanel(), nextPanel(), talkPanel(), tradePanel(), logPanel()] : tab === 'team' ? teamPanel() : tab === 'career' ? careerPanel() : tab === 'calendar' ? [CALU.comingUpPanel(L, C.myTeam(L).i), CALU.calendarView(L, C.myTeam(L).i, { career: true })] : tab === 'locker' ? lockerPanel() : leaguePanel()));
   }
 
   // ---------- Fight ----------

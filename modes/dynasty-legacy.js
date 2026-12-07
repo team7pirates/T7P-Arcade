@@ -69,7 +69,7 @@ export function buildLegacy(L) {
   const u = L.user;
   const rows = u.career;
   const w = rows.reduce((n, c) => n + c.w, 0); const l = rows.reduce((n, c) => n + c.l, 0);
-  const teams = [...new Set(rows.map((c) => c.team))].map((i) => { const t = L.teams[i]; return { abbr: t.abbr, name: t.name, c1: t.c1, c2: t.c2, crest: t.crest, seasons: rows.filter((c) => c.team === i).length }; });
+  const teams = [...new Set(rows.map((c) => c.team))].map((i) => { const t = L.teams[i]; return { abbr: t.abbr, name: t.name, c1: t.c1, c2: t.c2, crest: t.crest, badge: t.badge || null, seasons: rows.filter((c) => c.team === i).length }; });
   const best = Object.entries(u.coached).map(([pid, c]) => ({ pid: Number(pid), ...c })).filter((x) => L.players[x.pid])
     .sort((a, b) => (b.dmg + b.ko * 2000) - (a.dmg + a.ko * 2000)).slice(0, 5)
     .map((x) => { const p = L.players[x.pid]; return { pid: x.pid, name: p.name, cid: p.cid, portrait: !!p.portrait, series: p.series, role: p.role, seasons: x.s, dmg: x.dmg, ko: x.ko }; });

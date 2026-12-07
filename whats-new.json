@@ -1,6 +1,30 @@
 {
   "releases": [
     {
+      "version": "0.50.0",
+      "date": "2026-12-07",
+      "title": "The season Calendar",
+      "items": [
+        "Dynasty: the Schedule tab opens on a calendar of the whole league year. You'll see every game with its result, Rivalry Week, tough road trips and altitude, magazine drops, the trade deadline, each playoff round and every off-season step. Tap LIST for the old view.",
+        "Coming Up: the next dates that matter at a glance, like the trade deadline, the next magazine, your next rivalry game and your toughest road trip.",
+        "My Career gets the same calendar in a new CALENDAR tab.",
+        "The phone's Calendar app now covers the whole year, not just the next few weeks."
+      ]
+    },
+    {
+      "version": "0.49.0",
+      "date": "2026-12-07",
+      "title": "Dynasty: Team Identity, Relocation and Realignment",
+      "items": [
+        "Team Identity: rename your team, change its colors and letters, and build a crest from a shape, an icon and your colors. A rebrand keeps your history. Find it in the Front Office.",
+        "Relocation: a new Team Moves step in the off-season. Pick a city by fan demand and market size; a formula decides how many fans come along. History, titles and the Ring of Honor stay with the old city, rivalries cool down, and the new arena has to earn its crowd edge.",
+        "Sovereign Peak's altitude stays on the mountain: a team that leaves loses it, and a team that moves in gets it.",
+        "League Settings: let AI teams relocate on their own, and turn on Realignment to reshuffle divisions every 3 seasons. Set them when you start a Dynasty or on the Team Moves step.",
+        "My Career: any AI team can relocate, including yours. If it happens, you'll get the news, a text from your agent and a Lenz post from the team.",
+        "The Museum keeps every era under the name and city it had at the time."
+      ]
+    },
+    {
       "version": "0.48.0",
       "date": "2026-12-07",
       "title": "Dynasty: Toughest Places to Play",

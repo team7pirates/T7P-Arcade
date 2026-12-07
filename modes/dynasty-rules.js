@@ -244,8 +244,9 @@ function roundRobin(ids) {
 }
 
 // 12 weeks: 7 division weeks + 5 weeks against other divisions.
-export function makeSchedule(rand) {
-  const div = (d) => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => d * 8 + i);
+export function makeSchedule(rand, teams = null) {
+  // v0.49.0: divisions come from each team's div (realignment can move teams).
+  const div = (d) => (teams ? teams.filter((t) => t.div === d).map((t) => t.i) : [0, 1, 2, 3, 4, 5, 6, 7].map((i) => d * 8 + i));
   const divRounds = [0, 1, 2, 3].map((d) => roundRobin(shuffle(div(d), rand)));
   const weeks = [];
   for (let r = 0; r < 7; r++) weeks.push(divRounds.flatMap((rr) => rr[r]));
@@ -308,13 +309,50 @@ export function nextRand(league) {
 const randOf = (league) => () => nextRand(league);
 
 // ---------- Team strength and stage ----------
+// v0.49.0: a team's permanent key (its first abbreviation). Rivalry trophies
+// follow the franchise through rebrands and moves.
+export const keyOf = (t) => t.key || t.abbr;
+export const byKey = (league, k) => league.teams.findIndex((t) => keyOf(t) === k);
 export const rival = (league, ti) => {
-  const abbr = league.teams[ti].abbr;
+  const abbr = keyOf(league.teams[ti]);
   const r = RIVALRIES.find((x) => x[0] === abbr || x[1] === abbr);
-  if (r) return { team: league.teams.find((t) => t.abbr === (r[0] === abbr ? r[1] : r[0])).i, trophy: r[2] };
+  if (r) return { team: byKey(league, r[0] === abbr ? r[1] : r[0]), trophy: r[2] };
   return null;
 };
-export const isRivalry = (a, b, league) => RIVALRIES.find((r) => (r[0] === league.teams[a].abbr && r[1] === league.teams[b].abbr) || (r[1] === league.teams[a].abbr && r[0] === league.teams[b].abbr)) || null;
+export const isRivalry = (a, b, league) => { const ka = keyOf(league.teams[a]); const kb = keyOf(league.teams[b]); return RIVALRIES.find((r) => (r[0] === ka && r[1] === kb) || (r[1] === ka && r[0] === kb)) || null; };
+
+// ---------- v0.49.0: team identity (crests, eras) ----------
+// A custom crest is drawn as SVG from {shape, icon, c1, c2}.
+export const CREST_SHAPES = {
+  shield: 'M50 6 L88 18 L84 60 Q78 84 50 96 Q22 84 16 60 L12 18 Z',
+  circle: 'M50 6 A44 44 0 1 1 49.9 6 Z',
+  diamond: 'M50 4 L94 50 L50 96 L6 50 Z',
+  hex: 'M50 4 L90 27 L90 73 L50 96 L10 73 L10 27 Z',
+  star: 'M50 4 L62 36 L96 38 L70 60 L79 94 L50 75 L21 94 L30 60 L4 38 L38 36 Z',
+  banner: 'M14 6 H86 V80 L50 96 L14 80 Z',
+};
+export const CREST_ICONS = ['⚔️', '🔥', '⚡', '🐉', '🌊', '🌙', '☀️', '💀', '🦅', '🐺', '🦁', '🐍', '👑', '⭐', '🌀', '❄️', '🗡️', '🛡️', '🏴‍☠️', '🦊', '🤖', '🌸', '⛰️', '👁️'];
+export function badgeSvg(b) {
+  const d = CREST_SHAPES[b.shape] || CREST_SHAPES.shield;
+  const esc = (x) => String(x).replace(/[<>&"]/g, '');
+  const txt = b.text ? `<text x="50" y="84" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="15" fill="${esc(b.c2)}">${esc(b.text).slice(0, 4)}</text>` : '';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="${d}" fill="${esc(b.c1)}" stroke="${esc(b.c2)}" stroke-width="5" stroke-linejoin="round"/><text x="50" y="${b.text ? 58 : 64}" text-anchor="middle" font-size="${b.text ? 36 : 42}">${esc(b.icon || '')}</text>${txt}</svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+export const crestSrc = (t) => (t && t.badge ? badgeSvg(t.badge) : `art/afl/crests/${t?.crest ?? 1001}.webp`);
+// Eras: a move starts a new history; the old one stays with the old city.
+export const IDENTITY = ['name', 'abbr', 'arena', 'c1', 'c2', 'crest', 'badge', 'city'];
+export function eraAt(t, season) {
+  const eras = t.eras || [];
+  for (let k = 0; k < eras.length; k++) if (season <= eras[k].to) return k;
+  return eras.length;
+}
+export function identity(t, era) {
+  const e = (t.eras || [])[era];
+  return e ? { ...t, ...e, era, old: true } : { ...t, era: (t.eras || []).length };
+}
+export const eraLabel = (x) => (x && x.old ? `${x.city || x.arena}, seasons ${x.from}–${x.to}` : '');
+export const teamAt = (league, ti, season) => { const t = league.teams[ti]; return t ? identity(t, eraAt(t, season)) : t; };
 // v0.45.0: rivalry heat (0-100) for every pair of teams, built up by close
 // games, upsets, playoff meetings and trades (modes/dynasty-rivalry.js).
 // The six trophy rivalries never drop below CLASSIC_FLOOR.
@@ -980,6 +1018,7 @@ export function endSeason(league) {
   row.coachOfYear = coy.i;
   if (hooks.seasonRowRivalry) hooks.seasonRowRivalry(league, row);
   if (hooks.seasonRowHonors) hooks.seasonRowHonors(league, row);
+  if (hooks.seasonRowIdentity) hooks.seasonRowIdentity(league, row);
   if (hooks.seasonRowArena) hooks.seasonRowArena(league, row);
   if (hooks.seasonRow) hooks.seasonRow(league, row);
   if (hooks.seasonRowLegacy) hooks.seasonRowLegacy(league, row);
@@ -1029,7 +1068,7 @@ export function resetForSeason(league) {
     t.stage = stageOf(league, t); t.expect = t.stage;
   });
   for (const p of Object.values(league.players)) { p.stats = blankStats(); p.lastStats = null; p.fatigue = 0; p.injury = 0; p.startPower = p.power; p.startHype = p.hype; p.startAura = p.aura; }
-  league.schedule = makeSchedule(rand);
+  league.schedule = makeSchedule(rand, league.teams);
   league.news = (league.news || []).filter((n) => n.off).slice(0, 10);
   league.off = null;
   if (league.user) league.user.expect = league.teams[league.user.team].stage;

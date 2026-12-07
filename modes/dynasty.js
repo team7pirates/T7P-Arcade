@@ -28,6 +28,10 @@ import { panelClip, burst } from '../core/motion-art.js';
 import * as RV from './dynasty-rivalry.js';
 import * as HN from './dynasty-honors.js';
 import * as AR from './dynasty-arena.js';
+import * as ID from './dynasty-identity.js';
+import * as IDU from './dynasty-identity-ui.js';
+import * as CAL from './dynasty-calendar.js';
+import * as CALU from './dynasty-calendar-ui.js';
 
 const help = howToPlay('dynasty', 'Dynasty', [
   'You are the new head coach of an Anime Fighting League team. Pick any team that missed last season\'s playoffs.',
@@ -52,7 +56,7 @@ const help = howToPlay('dynasty', 'Dynasty', [
 ]);
 
 const slotKey = (n) => `dynasty:slot${n}`;
-const crestUrl = (t) => `art/afl/crests/${t.crest}.webp`;
+const crestUrl = (t) => R.crestSrc(t);
 const arenaUrl = (t) => `art/afl/arenas/${R.ARENA_ART[t.div]}.webp`;
 const DEV_LABEL = ['Normal', 'Star', 'Superstar'];
 const ROLE_CLASS = (r) => `role-${(r || '').toLowerCase()}`;
@@ -99,19 +103,7 @@ const me = () => L.teams[L.user.team];
 // v0.25.0: the phone's Calendar and Wallet.
 function dynastyCalendar() {
   if (!L?.user) return [];
-  const u = L.user.team; const out = [];
-  if (L.phase === 'season') {
-    for (let w = L.week; w <= Math.min(R.WEEKS, L.week + 5); w += 1) {
-      const g = R.userGame(L, w);
-      if (!g) { out.push({ when: `WEEK ${w}`, title: 'Bye week', text: '' }); continue; }
-      const opp = L.teams[g.home === u ? g.away : g.home];
-      out.push({ when: `WEEK ${w}`, title: `${g.home === u ? 'vs' : 'at'} ${opp.name}`, text: `${opp.w}-${opp.l}${w === L.week ? ' · next up' : ''}`, tag: w === L.week ? 'callout' : '' });
-      if (w === R.TRADE_DEADLINE) out.push({ when: `WEEK ${w}`, title: 'Trade deadline', text: 'Last week to make trades', tag: 'deal' });
-    }
-    out.push({ when: 'AFTER WK ' + R.WEEKS, title: 'Playoffs', text: '10 teams, play-in first', tag: 'boss' });
-  } else if (L.phase === 'playoffs') out.push({ when: 'NOW', title: 'Playoffs', text: 'One and done', tag: 'boss' });
-  else out.push({ when: 'NOW', title: 'Off-season', text: 'Re-sign, free agency, then the draft', tag: 'deal' });
-  return out;
+  return CAL.phoneRows(L, L.user.team); // v0.50.0: the whole league year
 }
 function dynastyWallet() {
   if (!L?.user) return null;
@@ -199,7 +191,7 @@ export async function render() {
               s.complete ? h('p', { class: 'caption gold' }, '★ LEGACY COMPLETE · THE NEW ERA') : null,
               h('p', { class: 'caption muted' }, `${s.user.coach} · Season ${s.season} · ${s.phase === 'done' ? 'season complete' : s.phase === 'offseason' ? 'off-season' : s.phase === 'playoffs' ? 'playoffs' : `week ${s.week}`} · ${t.w}-${t.l}`))),
             h('div', { class: 'btn-row' },
-              h('button', { class: 'btn btn-primary', onClick: () => { L = AR.migrate(HN.migrate(RV.migrate(LG.migrate(MD.migrate(O.migrate(s)))))); slot = n; enterDynasty(); } }, 'Continue'),
+              h('button', { class: 'btn btn-primary', onClick: () => { L = ID.migrate(AR.migrate(HN.migrate(RV.migrate(LG.migrate(MD.migrate(O.migrate(s))))))); slot = n; enterDynasty(); } }, 'Continue'),
               h('button', { class: 'btn btn-secondary', onClick: async () => {
                 const ok = await confirmSheet({ title: 'DELETE THIS DYNASTY?', message: `${t.name}, season ${s.season}. This can't be undone.`, confirmLabel: 'Delete', danger: true });
                 if (ok) { await store.remove(slotKey(n)); await store.remove(`dynasty:photos:slot${n}`); toast('Save deleted.'); }
@@ -266,6 +258,7 @@ export async function render() {
       draft.rep = LG.reputation(await store.get(LG.ARCHIVE_KEY, null));
       L = R.newLeague(characters.list, Date.now() & 0x7fffffff);
       R.simulateFullSeason(L);
+      ID.migrate(L);
       drawPick();
     }, 60);
   }
@@ -292,7 +285,8 @@ export async function render() {
               h('span', { class: 'dy-job-name' }, t.name),
               h('span', { class: 'caption muted' }, `${s.w}-${s.l} · ${R.DIVISIONS[t.div]} · ${R.STAGE_LABEL[t.stage]}`),
               h('span', { class: 'caption' }, `Star: ${star.name} (${star.power})`)));
-        }))));
+        })),
+        IDU.settingsPanel(L, null, 'Set these now. You can change them between seasons, in the off-season.')));
   }
 
   function confirmJob(ti) {
@@ -940,7 +934,14 @@ export async function render() {
       h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'CONTRACTS'),
         h('p', { class: 'caption muted' }, `A contract is a total over seasons, split evenly into the cap hit. The salary cap is hard: you can't sign, re-sign, trade or upgrade past it (rookie deals and minimum fills are the exception). It grows 5% every off-season. Max deal: ${R.maxDeal()} a season; deals at ${Math.round(R.maxDeal() * R.SUPERMAX_SHARE * 10) / 10}+ are supermax, ${R.SUPERMAX_LIMIT} per team.`),
         h('ul', { class: 'dy-list' }, ps.map((p) => pLine(p, h('span', { class: 'dy-num' }, String(R.capHit(p))),
-          `${p.role} · ${p.contract.total} over ${p.contract.years} · ${p.contract.left} left${p.tagged === L.season ? ' · TAG' : ''}`))))];
+          `${p.role} · ${p.contract.total} over ${p.contract.years} · ${p.contract.left} left${p.tagged === L.season ? ' · TAG' : ''}`)))),
+      // v0.49.0: Team Identity.
+      h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'TEAM IDENTITY'),
+        h('div', { class: 'dy-list-row' }, crest(t, 56), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, t.name),
+          h('span', { class: 'caption muted' }, `${ID.cityOf(t)} · ${R.DIVISIONS[t.div]} Division${(t.eras || []).length ? ` · here since season ${t.since}` : ''}`),
+          h('span', { class: 'caption gold' }, `Fan base ${ID.fansLabel(t.fans || 0)}`))),
+        h('p', { class: 'caption muted' }, 'Change your name, colors or crest any time. Relocating to a new city happens in the off-season, on the Team Moves step.'),
+        h('button', { class: 'btn btn-secondary', onClick: () => IDU.openIdentity({ L, ti: t.i, save, after: () => drawHub() }) }, '🎨 Team Identity'))];
     if (L.phase === 'offseason') {
       parts.unshift(h('section', { class: 'dy-panel' }, h('p', { class: 'label-spaced gold' }, 'THE OFF-SEASON'), offSteps(),
         h('button', { class: 'btn btn-primary btn-wide', onClick: drawOff }, `Continue: ${O.OFF_LABEL[L.off.step]}`)));
@@ -1353,7 +1354,7 @@ export async function render() {
 
   function drawOff() {
     if (L.phase !== 'offseason') { tab = 'league'; drawHub(); return; }
-    ({ fired: offFired, retire: offRetire, legacy: offLegacy, awards: offAwards, resign: offResign, upgrade: offUpgrade, draft: offDraft, fa: offFA, ready: offReady }[L.off.step])();
+    ({ fired: offFired, retire: offRetire, legacy: offLegacy, awards: offAwards, moves: offMoves, resign: offResign, upgrade: offUpgrade, draft: offDraft, fa: offFA, ready: offReady }[L.off.step])();
   }
 
   function offFired() {
@@ -1436,6 +1437,38 @@ export async function render() {
       h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'SPECIALTY AWARDS'),
         h('ul', { class: 'dy-list' }, special,
           h('li', {}, trophy(R.AWARDS.coach, 64), crest(team(row.coachOfYear), 32), h('span', { class: 'dy-list-text' }, h('span', {}, team(row.coachOfYear).coachName), h('span', { class: 'caption muted' }, `${R.AWARDS.coach} · Coach of the Year, ${team(row.coachOfYear).name}`)))))),
+    nextBtn('On to team moves'));
+  }
+
+  // ---------- v0.49.0: Team moves (relocation, rebrand, realignment, settings) ----------
+  function offMoves() {
+    ID.migrate(L);
+    const t = me(); const cm = ID.canMove(L, t.i);
+    const moves = (L.moves || []).filter((m) => m.season === L.season);
+    const ra = L.realigned && L.realigned.season === L.season + 1 ? L.realigned : null;
+    const mine = moves.find((m) => m.team === t.i);
+    offFrame('TEAM MOVES', h('div', { class: 'dy-off-body' },
+      h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'YOUR TEAM'),
+        h('div', { class: 'dy-list-row' }, crest(t, 64), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, t.name),
+          h('span', { class: 'caption muted' }, `${t.city ? `${t.city} · ` : ''}${t.arena} · ${R.DIVISIONS[t.div]} Division`),
+          h('span', { class: 'caption gold' }, `Fan base ${ID.fansLabel(t.fans || 0)}`))),
+        mine ? h('p', { class: 'body-text' }, `New city, new era. The ${mine.from} history stays in ${mine.fromPlace}; your story here starts next season.`)
+          : h('p', { class: 'caption muted' }, `Rebrand any time: a new name, colors or crest keeps your history. Or relocate: a new city starts a new era, and about ${ID.keptPct(L, t.i)}% of your fans would come along.`),
+        h('div', { class: 'btn-row' },
+          h('button', { class: 'btn btn-secondary', onClick: () => IDU.openIdentity({ L, ti: t.i, save, after: offMoves }) }, '🎨 Team Identity'),
+          h('button', { class: 'btn btn-secondary', disabled: !cm.ok, onClick: () => IDU.openRelocate({ L, ti: t.i, save, after: () => { sfx.play('fanfare'); offMoves(); } }) }, '🚚 Relocate')),
+        cm.ok ? null : h('p', { class: 'caption muted' }, cm.why)),
+      moves.length ? h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, '🚚 ON THE MOVE'),
+        h('ul', { class: 'dy-list dy-move-list' }, moves.map((m) => h('li', {}, crest(team(m.team), 40), h('span', { class: 'dy-list-text' },
+          h('span', { class: 'heading' }, `${m.from} → ${m.to}`),
+          h('span', { class: 'caption muted' }, `${m.city} (${m.region}) · ${m.kept}% of the fans came along · fan base ${ID.fansLabel(m.fans)}`),
+          m.altitude ? h('span', { class: 'caption dy-arena-note' }, '⛰️ They play at altitude now.') : m.lostAltitude ? h('span', { class: 'caption dy-arena-note' }, '⛰️ The altitude stays on the mountain.') : null,
+          m.div ? h('span', { class: 'caption gold' }, `Realigned into the ${R.DIVISIONS[m.div.to]} Division.`) : null))))) : null,
+      ra ? h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, '🧭 REALIGNMENT'),
+        h('p', { class: 'caption muted' }, 'New divisions for next season. Rivalries survive, a little cooler.'),
+        h('ul', { class: 'dy-list' }, ra.swaps.map((x) => h('li', {}, crest(team(x.team), 32), h('span', { class: 'dy-list-text' }, h('span', {}, team(x.team).name), h('span', { class: 'caption muted' }, `${R.DIVISIONS[x.from]} → ${R.DIVISIONS[x.to]}`)), crest(team(x.other), 32), h('span', { class: 'dy-list-text' }, h('span', {}, team(x.other).name), h('span', { class: 'caption muted' }, `${R.DIVISIONS[x.to]} → ${R.DIVISIONS[x.from]}`)))))) : null,
+      !moves.length && !ra ? h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'AROUND THE LEAGUE'), h('p', { class: 'caption muted' }, 'Every team is staying put this year.')) : null,
+      IDU.settingsPanel(L, save, 'Changes count from this off-season on.')),
     nextBtn('On to re-signing'));
   }
 
@@ -1939,6 +1972,19 @@ export async function render() {
     if ((m.toughest || []).length) pages.push(page('', h('p', { class: 'osm-section' }, 'TOUGHEST PLACES TO PLAY'),
       h('p', { class: 'osm-intro' }, 'Ranked from last season: home record, playoff wins, a title and a loud, famous roster. Bring earplugs.'),
       toughList(m.toughest), folio('2B')));
+    // v0.49.0: teams on the move and new divisions.
+    if ((m.relocations || []).length) pages.push(page('', h('p', { class: 'osm-section' }, 'TEAM ON THE MOVE'),
+      h('p', { class: 'osm-intro' }, 'New city, new name, new era. The old history stays where it was made.'),
+      h('ul', { class: 'osm-awards' }, m.relocations.map((x) => h('li', {}, crest(team(x.team), 54), h('span', { class: 'dy-list-text' },
+        h('span', { class: 'heading' }, `${x.from} are now the ${x.to}`),
+        h('span', { class: 'caption muted' }, `${x.fromPlace} → ${x.city} · ${x.kept}% of the fans made the trip`),
+        x.altitude ? h('span', { class: 'caption dy-arena-note' }, '⛰️ And they get the altitude.') : x.lostAltitude ? h('span', { class: 'caption dy-arena-note' }, '⛰️ They left the altitude behind.') : null)))),
+      folio('2C')));
+    if (m.realign) pages.push(page('', h('p', { class: 'osm-section' }, 'REALIGNMENT'),
+      h('p', { class: 'osm-intro' }, m.realign.swaps.map((x) => `${team(x.team).abbr} to the ${R.DIVISIONS[x.to]}, ${team(x.other).abbr} to the ${R.DIVISIONS[x.from]}.`).join(' ')),
+      h('div', { class: 'osm-divs' }, m.realign.divs.map((ids, d) => h('div', {}, h('p', { class: 'heading' }, `${R.DIVISIONS[d].toUpperCase()}`),
+        h('p', { class: 'caption muted' }, ids.map((i) => team(i).abbr).join(' · '))))),
+      folio('2D')));
     pages.push(page('', h('p', { class: 'osm-section' }, 'OUR PICKS'),
       h('ul', { class: 'osm-awards' }, m.divPicks.map((i) => h('li', {}, trophy(R.DIV_TROPHY[team(i).div], 54), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, team(i).name), h('span', { class: 'caption muted' }, `Wins the ${R.DIVISIONS[team(i).div]} Division`))))),
       h('p', { class: 'osm-section osm-section-sm' }, 'THE ZENITH CLASH PICK'),
@@ -1973,7 +2019,7 @@ export async function render() {
     stopTimers();
     m.read = true; save();
     const pages = m.playoff ? playoffPages(m) : m.preseason ? preseasonPages(m) : m.review ? reviewPages(m) : m.legacy ? [legacyCover(m.lg, (await loadPhotos()).coach), h('article', { class: 'osm-page osm-legacy-inner' }, h('p', { class: 'osm-section' }, 'THE CAREER'),
-      h('ul', { class: 'osm-power' }, m.lg.teams.map((x) => h('li', {}, h('img', { src: `art/afl/crests/${x.crest}.webp`, alt: '', style: 'width:36px;height:36px' }), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, x.name), h('span', { class: 'caption muted' }, `${x.seasons} season${x.seasons === 1 ? '' : 's'}`))))),
+      h('ul', { class: 'osm-power' }, m.lg.teams.map((x) => h('li', {}, h('img', { src: R.crestSrc(x), alt: '', style: 'width:36px;height:36px' }), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, x.name), h('span', { class: 'caption muted' }, `${x.seasons} season${x.seasons === 1 ? '' : 's'}`))))),
       h('p', { class: 'osm-intro' }, `${m.lg.w}-${m.lg.l} · ${m.lg.titles} Grail${m.lg.titles === 1 ? '' : 's'} · ${m.lg.playoffs} playoff trips. The legends are gone. The New Era starts now.`),
       h('p', { class: 'osm-mast osm-mast-sm' }, 'OSM'))] : magPages(m, (await loadPhotos()).coach);
     const wide = () => window.innerWidth / (window.__uiZoom || 1) >= 1000;
@@ -2042,21 +2088,27 @@ export async function render() {
 
   // ---------- v0.47.0: Legacy rooms (Ring of Honor, Charts) ----------
   function ringRoom() {
-    const ti = museum.ringTeam ?? L.user.team;
-    const ring = (L.honors[ti] || []).slice().sort((a, b) => a.season - b.season);
+    // v0.49.0: a Ring of Honor stays with its city. Each (team, era) is its own ring.
+    const cur = (i) => (team(i).eras || []).length;
+    const ringKey = museum.ringTeam ?? `${L.user.team}:${cur(L.user.team)}`;
+    const [ti, era] = String(ringKey).split(':').map(Number);
+    const inEra = (i, e) => (L.honors[i] || []).filter((x) => (x.era == null ? cur(i) : x.era) === e);
+    const ring = inEra(ti, era).slice().sort((a, b) => a.season - b.season);
     const named = Object.entries(L.awardNames || {});
-    const teamsWith = L.teams.map((t, i) => ({ i, n: (L.honors[i] || []).length })).filter((x) => x.n > 0 || x.i === L.user.team);
+    const teamsWith = [];
+    L.teams.forEach((t, i) => { for (let e = 0; e <= cur(i); e++) { const n = inEra(i, e).length; if (n > 0 || (i === L.user.team && e === cur(i))) teamsWith.push({ i, e, n }); } });
+    const rt = R.identity(team(ti), era);
     return h('div', { class: 'dy-media-grid' },
       h('section', { class: 'dy-panel dy-ring' },
-        h('div', { class: 'dy-ring-head' }, crest(team(ti), 56), h('div', {}, h('p', { class: 'label-spaced gold' }, 'RING OF HONOR'), h('h2', { class: 'display-md' }, team(ti).name.toUpperCase()))),
+        h('div', { class: 'dy-ring-head' }, crest(rt, 56), h('div', {}, h('p', { class: 'label-spaced gold' }, 'RING OF HONOR'), h('h2', { class: 'display-md' }, rt.name.toUpperCase()), rt.old ? h('p', { class: 'caption muted' }, R.eraLabel(rt)) : null)),
         h('label', { class: 'dy-field' }, h('span', { class: 'label-spaced' }, 'TEAM'),
-          h('select', { class: 'dy-select', onChange: (e) => { museum.ringTeam = Number(e.target.value); drawMuseum(); } },
-            teamsWith.map((x) => h('option', { value: String(x.i), selected: x.i === ti }, `${team(x.i).name}${x.n ? ` (${x.n})` : ''}${x.i === L.user.team ? ' · yours' : ''}`)))),
+          h('select', { class: 'dy-select', onChange: (e) => { museum.ringTeam = e.target.value; drawMuseum(); } },
+            teamsWith.map((x) => { const id = R.identity(team(x.i), x.e); return h('option', { value: `${x.i}:${x.e}`, selected: x.i === ti && x.e === era }, `${id.name}${id.old ? ` (${R.eraLabel(id)})` : ''}${x.n ? ` (${x.n})` : ''}${x.i === L.user.team && !id.old ? ' · yours' : ''}`); }))),
         ring.length ? h('ul', { class: 'dy-ring-list' }, ring.map((x) => h('li', {},
-          h('span', { class: 'dy-ring-num', style: `--c1:${team(ti).c1 || '#8300C7'}` }, String(x.number)),
+          h('span', { class: 'dy-ring-num', style: `--c1:${rt.c1 || '#8300C7'}` }, String(x.number)),
           pAvatar(x, 'md'),
           h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, x.name), h('span', { class: 'caption muted' }, `${x.seasons} seasons · peak Power ${x.peak} · retired season ${x.season}${x.by === 'you' ? ' · honored by you' : ''}`), h('span', { class: 'caption gold' }, x.line)))))
-          : h('p', { class: 'body-text' }, ti === L.user.team ? 'No numbers retired yet. When one of your greats retires, you can honor them in the off-season (up to 2 a year).' : 'No numbers retired yet.')),
+          : h('p', { class: 'body-text' }, ti === L.user.team && !rt.old ? 'No numbers retired yet. When one of your greats retires, you can honor them in the off-season (up to 2 a year).' : 'No numbers retired yet.')),
       h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'AWARDS NAMED FOR THE GREATS'),
         h('p', { class: 'caption muted' }, 'Win the GPT twice, or the same role award twice, and the award can carry your name after you retire. First come, first named.'),
         named.length ? h('ul', { class: 'dy-list' }, named.map(([k, x]) => h('li', {}, trophy(R.AWARDS[k], 48), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, HN.awardTitle(L, k)), h('span', { class: 'caption muted' }, `Named in season ${x.season}`)))))
@@ -2081,7 +2133,7 @@ export async function render() {
           : h('p', { class: 'caption muted' }, 'Finish a season to start the chart.'),
         h('p', { class: 'caption muted dy-legend' }, h('span', { class: 'dy-key is-champ' }), ' Celestial Grail ', h('span', { class: 'dy-key is-po' }), ' Playoffs ', h('span', { class: 'dy-key' }), ' Missed')),
       h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'CELESTIAL GRAILS BY TEAM'),
-        titles.length ? h('ul', { class: 'dy-hbars' }, titles.map((x) => h('li', { class: x.team === ti ? 'is-you' : '' }, crest(team(x.team), 24), h('span', { class: 'dy-hbar-name' }, team(x.team).name),
+        titles.length ? h('ul', { class: 'dy-hbars' }, titles.map((x) => h('li', { class: x.team === ti && !R.identity(team(x.team), x.era).old ? 'is-you' : '' }, crest(R.identity(team(x.team), x.era), 24), h('span', { class: 'dy-hbar-name' }, R.identity(team(x.team), x.era).name),
           h('span', { class: 'dy-hbar' }, h('span', { class: 'dy-hbar-fill', style: `width:${Math.round((x.n / maxT) * 100)}%` })), h('span', { class: 'dy-num gold' }, String(x.n)))))
           : h('p', { class: 'caption muted' }, 'No titles on record yet.')),
       h('section', { class: 'dy-panel dy-span2' }, h('h2', { class: 'dy-h' }, 'CAREER POWER'),
@@ -2121,21 +2173,22 @@ export async function render() {
     let body;
     if (museum.view === 'champions') {
       body = h('ul', { class: 'dy-museum' }, rows.map((r) => {
-        const c = team(r.champion); const mine = L.user.career.some((x) => x.season === r.season && x.team === r.champion);
+        const at = (i) => R.teamAt(L, i, r.season); // v0.49.0: the name and city it had that season
+        const c = at(r.champion); const mine = L.user.career.some((x) => x.season === r.season && x.team === r.champion);
         const gpp = P(r.prodigy);
         return h('li', { class: `dy-mrow${mine ? ' is-mine' : ''}` },
           h('span', { class: 'dy-mseason' }, h('span', { class: 'label-spaced' }, 'SEASON'), h('span', { class: 'stat' }, String(r.season))),
-          h('span', { class: 'dy-mchamp' }, trophy('The Celestial Grail', 54), crest(c, 44), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, c.name), h('span', { class: 'caption muted' }, `${r.record} · ${r.coach}${mine ? ' (you)' : ''}`))),
-          h('span', { class: 'dy-mscore' }, h('span', { class: 'dy-num' }, `${r.score[0]}–${r.score[1]}`), h('span', { class: 'caption muted' }, `over ${team(r.runnerUp).abbr}`)),
-          h('span', { class: 'dy-mgpp' }, gpp ? pAvatar(gpp) : null, h('span', { class: 'dy-list-text' }, h('span', {}, r.prodigyName), h('span', { class: 'caption muted' }, `GPT · ${team(r.prodigyTeam)?.abbr || ''}`))),
-          h('span', { class: 'dy-mdivs', title: 'Division winners' }, (r.divisions || []).map((i) => crest(team(i), 24))));
+          h('span', { class: 'dy-mchamp' }, trophy('The Celestial Grail', 54), crest(c, 44), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, c.name), h('span', { class: 'caption muted' }, `${r.record} · ${r.coach}${mine ? ' (you)' : ''}${c.old ? ` · ${R.eraLabel(c)}` : ''}`))),
+          h('span', { class: 'dy-mscore' }, h('span', { class: 'dy-num' }, `${r.score[0]}–${r.score[1]}`), h('span', { class: 'caption muted' }, `over ${at(r.runnerUp).abbr}`)),
+          h('span', { class: 'dy-mgpp' }, gpp ? pAvatar(gpp) : null, h('span', { class: 'dy-list-text' }, h('span', {}, r.prodigyName), h('span', { class: 'caption muted' }, `GPT · ${r.prodigyTeam != null ? at(r.prodigyTeam)?.abbr || '' : ''}`))),
+          h('span', { class: 'dy-mdivs', title: 'Division winners' }, (r.divisions || []).map((i) => crest(at(i), 24))));
       }));
     } else if (museum.view === 'awards') {
       body = h('ul', { class: 'dy-museum' }, rows.map((r) => h('li', { class: 'dy-mrow dy-mawards' },
         h('span', { class: 'dy-mseason' }, h('span', { class: 'label-spaced' }, 'SEASON'), h('span', { class: 'stat' }, String(r.season))),
         h('ul', { class: 'dy-mawards-list' }, [['prodigy', r.prodigy], ...R.ROLES.map((x) => [x, r.roleAwards?.[x]]), ['awakening', r.awakening], ['phoenix', r.phoenix]].filter(([, pid]) => pid != null).map(([k, pid]) => {
           const p = P(pid); return h('li', {}, trophy(R.AWARDS[k], 40), p ? pAvatar(p) : null, h('span', { class: 'dy-list-text' }, h('span', {}, p ? p.name : '—'), h('span', { class: 'caption muted' }, HN.awardTitle(L, k))));
-        }), h('li', {}, trophy(R.AWARDS.coach, 40), crest(team(r.coachOfYear), 32), h('span', { class: 'dy-list-text' }, h('span', {}, team(r.coachOfYear).coachName), h('span', { class: 'caption muted' }, R.AWARDS.coach)))))));
+        }), h('li', {}, trophy(R.AWARDS.coach, 40), crest(R.teamAt(L, r.coachOfYear, r.season), 32), h('span', { class: 'dy-list-text' }, h('span', {}, team(r.coachOfYear).coachName), h('span', { class: 'caption muted' }, R.AWARDS.coach)))))));
     } else if (museum.view === 'rivalries') {
       body = h('ul', { class: 'dy-awards-grid dy-mrivals' }, MD.rivalryBook(L).map((r) => h('li', {}, trophy(r.name, 120),
         h('p', { class: 'heading' }, r.name),
@@ -2156,7 +2209,7 @@ export async function render() {
       const cw = u.career.reduce((n, c) => n + c.w, 0); const cl = u.career.reduce((n, c) => n + c.l, 0);
       body = h('div', { class: 'dy-media-grid' },
         h('section', { class: 'dy-panel' }, h('div', { class: 'dy-h-trophy' }, trophy('The Celestial Grail', 56), h('h2', { class: 'dy-h' }, 'MOST CELESTIAL GRAILS')),
-          h('ol', { class: 'dy-list' }, tb.map((x) => h('li', {}, crest(team(x.team), 32), h('span', { class: 'dy-list-text' }, team(x.team).name), h('span', { class: 'dy-num gold' }, String(x.n)))))),
+          h('ol', { class: 'dy-list' }, tb.map((x) => h('li', {}, crest(R.identity(team(x.team), x.era), 32), h('span', { class: 'dy-list-text' }, R.identity(team(x.team), x.era).name), h('span', { class: 'dy-num gold' }, String(x.n)))))),
         h('section', { class: 'dy-panel' }, h('div', { class: 'dy-h-trophy' }, trophy(R.AWARDS.prodigy, 56), h('h2', { class: 'dy-h' }, 'MOST GPT AWARDS')),
           h('ol', { class: 'dy-list' }, gb.map((x) => { const p = P(x.pid); return p ? h('li', {}, pAvatar(p), h('span', { class: 'dy-list-text' }, p.name), h('span', { class: 'dy-num gold' }, String(x.n))) : null; }))),
         h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'THE RECORD BOOK'),
@@ -2284,7 +2337,7 @@ export async function render() {
       h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'THE CAREER'),
         h('div', { class: 'dy-legacy-stats' }, [['SEASONS', lg.seasons], ['RECORD', `${lg.w}-${lg.l}`], ['GRAILS', lg.titles], ['PLAYOFFS', lg.playoffs], ['TROPHIES', lg.trophies.length]]
           .map(([k, v]) => h('div', {}, h('p', { class: 'label-spaced' }, k), h('p', { class: 'stat' }, String(v))))),
-        h('div', { class: 'dy-legacy-teams' }, lg.teams.map((x) => h('span', { class: 'dy-legacy-team' }, h('img', { src: `art/afl/crests/${x.crest}.webp`, alt: '', class: 'dy-crest', style: 'width:32px;height:32px' }), `${x.name} · ${x.seasons} season${x.seasons === 1 ? '' : 's'}`)))),
+        h('div', { class: 'dy-legacy-teams' }, lg.teams.map((x) => h('span', { class: 'dy-legacy-team' }, h('img', { src: R.crestSrc(x), alt: '', class: 'dy-crest', style: 'width:32px;height:32px' }), `${x.name} · ${x.seasons} season${x.seasons === 1 ? '' : 's'}`)))),
       lg.trophies.length ? h('section', { class: 'dy-panel dy-shelf-panel' }, h('h2', { class: 'dy-h' }, 'THE TROPHY SHELF'),
         h('ul', { class: 'dy-shelf' }, lg.trophies.map((x) => h('li', { class: x.name === 'The Celestial Grail' ? 'is-big' : '' }, trophy(x.name, x.name === 'The Celestial Grail' ? 130 : 90), h('p', { class: 'caption' }, x.name), h('p', { class: 'caption muted' }, x.why))))) : null,
       lg.best.length ? h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'THE BEST YOU COACHED'),
@@ -2335,16 +2388,20 @@ export async function render() {
           h('div', { class: 'dy-hall-head' },
             h('div', {}, h('p', { class: 'label-spaced gold' }, `FINISHED ${lg.date} · ${lg.seasons} SEASONS`), h('h2', { class: 'display-md' }, lg.coach.toUpperCase())),
             h('div', { class: 'dy-legacy-stats' }, [['RECORD', `${lg.w}-${lg.l}`], ['GRAILS', lg.titles], ['PLAYOFFS', lg.playoffs]].map(([k, v]) => h('div', {}, h('p', { class: 'label-spaced' }, k), h('p', { class: 'stat' }, String(v)))))),
-          h('div', { class: 'dy-legacy-teams' }, lg.teams.map((x) => h('span', { class: 'dy-legacy-team' }, h('img', { src: `art/afl/crests/${x.crest}.webp`, alt: '', class: 'dy-crest', style: 'width:28px;height:28px' }), x.name))),
+          h('div', { class: 'dy-legacy-teams' }, lg.teams.map((x) => h('span', { class: 'dy-legacy-team' }, h('img', { src: R.crestSrc(x), alt: '', class: 'dy-crest', style: 'width:28px;height:28px' }), x.name))),
           lg.best.length ? h('ul', { class: 'dy-hall-best' }, lg.best.map((x) => h('li', {}, archiveFace(x, 'sm'), h('span', { class: 'caption' }, x.name)))) : null,
           lg.lastLegends?.length ? h('p', { class: 'caption muted' }, `Saw out the last legends: ${lg.lastLegends.map((x) => x.name).join(', ')}.`) : null)),
         arch.length ? null : h('p', { class: 'body-text' }, 'Finish a dynasty (coach until the last legend retires) to enter the Hall.')));
   }
 
   // ---------- Schedule ----------
+  const schedView = { mode: 'calendar' };
   function drawSchedule() {
     const u = L.user.team;
-    shell(h('div', { class: 'dy-content' },
+    const chips = h('div', { class: 'dy-chips', role: 'group', 'aria-label': 'Schedule view' }, [['calendar', '📅 CALENDAR'], ['list', 'LIST']].map(([id, label]) => h('button', {
+      class: `dy-chip${schedView.mode === id ? ' is-on' : ''}`, 'aria-pressed': schedView.mode === id ? 'true' : 'false', onClick: () => { schedView.mode = id; drawSchedule(); } }, label)));
+    if (schedView.mode === 'calendar') { shell(h('div', { class: 'dy-content' }, chips, CALU.comingUpPanel(L, u), CALU.calendarView(L, u))); return; }
+    shell(h('div', { class: 'dy-content' }, chips,
       h('ol', { class: 'dy-sched' }, L.schedule.map((games, w) => {
         const g = games.find((x) => x.home === u || x.away === u);
         const home = g.home === u; const opp = team(home ? g.away : g.home);

@@ -122,7 +122,7 @@ async function continueInfo() {
       if (!L || !L.user) return { mode: m, line: 'Pick up your dynasty' };
       const t = L.teams[L.user.team];
       const when = L.phase === 'season' ? `Week ${L.week}` : L.phase === 'playoffs' ? 'The playoffs' : 'The off-season';
-      return { mode: m, line: `${t.name} · Season ${L.season}, ${when}`, crest: `art/afl/crests/${t.crest}.webp` };
+      return { mode: m, line: `${t.name} · Season ${L.season}, ${when}`, crest: t.badge ? (await import('../../modes/dynasty-rules.js')).crestSrc(t) : `art/afl/crests/${t.crest}.webp` };
     }
     if (mode === 'forbidden-fusion') {
       const n = p.fusionSlot || 1; const d = await store.get(`fusion:slot${n}`, null); const r = await store.get(`fusion:run:slot${n}`, null);
@@ -169,9 +169,10 @@ async function fillArt(art) {
   // Dynasty: your team's crest over an arena (or a league crest).
   try {
     const L = await store.get(`dynasty:slot${p.dynastySlot || 1}`, null);
-    const crest = L?.user ? L.teams[L.user.team].crest : 1001;
+    const t = L?.user ? L.teams[L.user.team] : null;
+    const src = t?.badge ? (await import('../../modes/dynasty-rules.js')).crestSrc(t) : `art/afl/crests/${t ? t.crest : 1001}.webp`;
     art.dynasty.classList.add('is-dynasty');
-    art.dynasty.append(h('img', { class: 'mode-art-bg', src: 'art/afl/arenas/2001.webp', alt: '' }), h('img', { class: 'mode-art-crest', src: `art/afl/crests/${crest}.webp`, alt: '' }));
+    art.dynasty.append(h('img', { class: 'mode-art-bg', src: 'art/afl/arenas/2001.webp', alt: '' }), h('img', { class: 'mode-art-crest', src, alt: '' }));
   } catch { /* no art */ }
   // My Career: the walk-out tunnel.
   if (art['my-career']) { art['my-career'].classList.add('is-career'); art['my-career'].append(loopClip('tunnel', 'mode-art-bg')); }

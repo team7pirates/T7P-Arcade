@@ -28,7 +28,7 @@ function updateRivals(L, games) {
   }
 }
 export const rivalryList = (L) => R.RIVALRIES.map(([a, b, name]) => ({
-  name, a: L.teams.findIndex((t) => t.abbr === a), b: L.teams.findIndex((t) => t.abbr === b), holder: L.rivalHolders?.[name] || null,
+  name, a: R.byKey(L, a), b: R.byKey(L, b), holder: L.rivalHolders?.[name] || null,
 }));
 
 // ---------- The Fight Night Dojo ----------
@@ -214,8 +214,9 @@ export function comebackRace(L) {
 // ---------- The Museum ----------
 export function titleBoard(L) {
   const n = {};
-  for (const row of L.history) n[row.champion] = (n[row.champion] || 0) + 1;
-  return Object.entries(n).map(([i, c]) => ({ team: Number(i), n: c })).sort((a, b) => b.n - a.n);
+  // v0.49.0: titles stay with the city (era) they were won in.
+  for (const row of L.history) { const k = `${row.champion}:${R.eraAt(L.teams[row.champion], row.season)}`; n[k] = (n[k] || 0) + 1; }
+  return Object.entries(n).map(([k, c]) => { const [i, e] = k.split(':').map(Number); return { team: i, era: e, n: c }; }).sort((a, b) => b.n - a.n);
 }
 export function gppBoard(L) {
   const n = {};
@@ -224,7 +225,7 @@ export function gppBoard(L) {
 }
 export function rivalryBook(L) {
   return R.RIVALRIES.map(([a, b, name]) => {
-    const ai = L.teams.findIndex((t) => t.abbr === a); const bi = L.teams.findIndex((t) => t.abbr === b);
+    const ai = R.byKey(L, a); const bi = R.byKey(L, b);
     const won = { [ai]: 0, [bi]: 0 };
     for (const row of L.history) { const h = row.rivals?.[name]; if (h != null && won[h] != null) won[h] += 1; }
     return { name, a: ai, b: bi, won, holder: L.rivalHolders?.[name]?.team ?? null };
@@ -303,6 +304,8 @@ export function makePreseason(L) {
     teasers: [scandal ? `SCANDAL: ${scandal.title}` : null, `Our Zenith Clash pick: ${fav.abbr} vs ${second.abbr}`, gpt[0] != null ? `GPT favorite: ${L.players[gpt[0]].name}` : null, mine ? `${mine.name}: ranked No. ${ranked.indexOf(mine) + 1}` : null].filter(Boolean),
     power, divPicks, clash: [fav.i, second.i], gpt, rookies, moves, coaching,
     toughest: L.toughest?.season === L.season ? L.toughest.list.slice(0, 10) : [], // v0.48.0
+    relocations: (L.moves || []).filter((x) => x.season === L.season - 1), // v0.49.0
+    realign: L.realigned && L.realigned.season === L.season ? { swaps: L.realigned.swaps.slice(), divs: R.DIVISIONS.map((_, d) => L.teams.filter((t) => t.div === d).map((t) => t.i)) } : null,
     mine: mine ? { team: mine.i, rank: ranked.indexOf(mine) + 1, stage: mine.stage, security: u.security, expect: u.expect || mine.stage } : null,
     potm: [], race: [], rivals: [], news: [],
   };

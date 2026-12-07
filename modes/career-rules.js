@@ -10,6 +10,7 @@
 
 import * as G from './career-gear.js';
 import * as R from './dynasty-rules.js';
+import * as ID from './dynasty-identity.js';
 import * as O from './dynasty-off.js';
 
 export const SLOTS = 3;
@@ -45,6 +46,7 @@ export function scaleImport(build, bestFloor = 0) {
 // me: { name, faceId, series, franchise, role, second, background? | import: { build, bestFloor } }
 export function newCareer(chars, me, seed = Date.now()) {
   const L = R.newLeague(chars, seed);
+  ID.migrate(L, true);                     // v0.49.0: AI teams (yours too) can relocate
   R.simulateFullSeason(L);                 // last season, for history
   O.buildDraftClass(L);
   const base = me.import ? scaleImport(me.import.build, me.import.bestFloor) : { ...BACKGROUNDS[me.background || 'balanced'], stock: 0 };

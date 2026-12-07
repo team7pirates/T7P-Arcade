@@ -145,7 +145,7 @@ export function heatIndex(L, n = 10) {
   migrate(L);
   const keys = new Set(Object.keys(L.heat));
   for (const [a, b] of R.RIVALRIES) {
-    const ai = L.teams.findIndex((t) => t.abbr === a); const bi = L.teams.findIndex((t) => t.abbr === b);
+    const ai = R.byKey(L, a); const bi = R.byKey(L, b);
     if (ai >= 0 && bi >= 0) keys.add(R.heatKey(ai, bi));
   }
   return [...keys].map((k) => { const [a, b] = k.split('-').map(Number); return { a, b, heat: R.heatOf(L, a, b), trophy: R.isRivalry(a, b, L)?.[2] || null }; })

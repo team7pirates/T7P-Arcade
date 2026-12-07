@@ -2195,3 +2195,54 @@ body:has(.ph-open:not([hidden])) .dy-wrap, body:has(.ph-open:not([hidden])) .ff-
 .dy-arena-note { margin: 2px 0 0; color: var(--brand-gold, #F0C075); }
 .dy-arena-notes { margin: var(--space-2) 0; }
 .dy-tough .dy-list-text { gap: 2px; }
+
+/* ---------- v0.49.0: team identity, relocation, league settings ---------- */
+.dy-idb-sheet { display: flex; flex-direction: column; gap: var(--space-3, 12px); }
+.dy-idb { display: flex; flex-direction: column; gap: var(--space-2, 8px); }
+.dy-idb-preview { display: flex; align-items: center; gap: var(--space-4, 16px); flex-wrap: wrap; }
+.dy-idb-colors { display: flex; gap: var(--space-3, 12px); }
+.dy-idb-colors input[type=color] { width: 64px; height: 40px; border: 0; background: none; padding: 0; cursor: pointer; }
+.dy-idb-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; }
+.dy-idb-icon { min-height: 44px; font-size: 22px; border-radius: 10px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.04); cursor: pointer; }
+.dy-idb-icon.is-on { border-color: var(--brand-gold, #F0C075); background: rgba(240,192,117,.16); }
+.dy-input-abbr { max-width: 120px; text-transform: uppercase; letter-spacing: .12em; }
+.dy-dest-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dy-dest { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04); color: inherit; cursor: pointer; }
+.dy-dest:hover, .dy-dest:focus-visible { border-color: var(--brand-gold, #F0C075); }
+.dy-dest .dy-list-text { flex: 1; gap: 3px; }
+.dy-dest-go { font-size: 26px; opacity: .6; }
+.dy-dest-demand { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dy-demand { display: inline-block; width: 120px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.12); overflow: hidden; }
+.dy-demand-fill { display: block; height: 100%; background: linear-gradient(90deg, #8300C7, #F0C075); }
+.dy-toggle { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; cursor: pointer; }
+.dy-toggle input { width: 22px; height: 22px; margin-top: 2px; accent-color: #8300C7; flex: none; }
+.dy-move-list li .dy-list-text { gap: 2px; }
+.osm-divs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+
+/* ---------- v0.50.0: season calendar ---------- */
+.dy-cal { display: flex; flex-direction: column; gap: var(--space-3, 12px); }
+.dy-cal-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.dy-cal-cell { position: relative; display: flex; flex-direction: column; gap: 6px; min-height: 112px; padding: 10px; border-radius: 12px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.035); }
+.dy-cal-cell.is-done { opacity: .72; }
+.dy-cal-cell.is-now { border-color: var(--brand-gold, #F0C075); background: rgba(240,192,117,.1); box-shadow: 0 0 0 1px var(--brand-gold, #F0C075) inset; opacity: 1; }
+.dy-cal-cell.is-rival:not(.is-done) { border-color: rgba(255,90,60,.55); }
+.dy-cal-cell.is-win { border-left: 4px solid #2BD55A; }
+.dy-cal-cell.is-loss { border-left: 4px solid #E5484D; }
+.dy-cal-top { display: flex; justify-content: space-between; align-items: center; }
+.dy-cal-day { font-family: var(--font-display, inherit); font-weight: 800; letter-spacing: .08em; font-size: 12px; }
+.dy-cal-now { font-size: 10px; font-weight: 800; letter-spacing: .1em; padding: 2px 6px; border-radius: 6px; background: var(--brand-gold, #F0C075); color: #15131A; }
+.dy-cal-game { display: flex; align-items: center; gap: 8px; }
+.dy-cal-game .dy-list-text { flex: 1; min-width: 0; }
+.dy-cal-opp { font-weight: 800; letter-spacing: .06em; }
+.dy-cal-big { font-size: 28px; line-height: 1; }
+.dy-cal-ev { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.dy-cal-ev .is-rival { color: #FF8A5C; }
+.dy-cal-ev .is-mag, .dy-cal-ev .is-gold { color: var(--brand-gold, #F0C075); }
+.dy-cal-ev .is-deal { color: #B98CFF; }
+.dy-cal-ev .is-tough, .dy-cal-ev .is-edge { color: #8ED8F0; }
+.dy-cal-ev .is-muted { opacity: .7; }
+.dy-cal-soon-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dy-cal-soon-list li { display: flex; gap: 10px; align-items: center; }
+.dy-cal-ic { width: 24px; text-align: center; }
+.dy-cal-key { text-align: center; }
+@media (max-width: 520px) { .dy-cal-grid { grid-template-columns: repeat(2, 1fr); } .dy-cal-cell { min-height: 100px; } }
