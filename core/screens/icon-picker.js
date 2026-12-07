@@ -4,6 +4,7 @@ import { h, icon, avatar, sheet, toast } from '../ui.js';
 import { characters } from '../characters.js';
 import { profile, cleanCodename, CODENAME_MAX } from '../profile.js';
 import { refresh } from '../router.js';
+import { unlockedFaces } from '../card-sets.js';
 
 export function openIconPicker() {
   const codename = h('input', {
@@ -30,7 +31,7 @@ export function openIconPicker() {
   const count = h('p', { class: 'caption muted', 'aria-live': 'polite' });
 
   const draw = () => {
-    const list = characters.search(search.value, 60);
+    const list = [...(search.value ? [] : unlockedFaces()), ...characters.search(search.value, 60)]; // v0.54.0: pulled Mythic faces
     const chosen = profile.value.iconId;
     results.replaceChildren(...list.map((c) => h('li', {},
       h('button', {

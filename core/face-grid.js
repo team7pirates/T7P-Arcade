@@ -2,11 +2,12 @@
 // create screens in My Career and Forbidden Fusion. Scroll, tap one.
 import { h } from './ui.js';
 import { characters } from './characters.js';
+import { unlockedFaces } from './card-sets.js';
 
 export function originalsGrid(selectedId, onPick) {
   return h('div', { class: 'face-grid', role: 'listbox', 'aria-label': 'Original faces' },
-    characters.originals.map((c) => h('button', {
-      class: `face-tile${c.id === selectedId ? ' is-chosen' : ''}`, role: 'option', 'aria-selected': String(c.id === selectedId), 'aria-label': `Face ${c.id - 9000}`,
+    [...unlockedFaces(), ...characters.originals].map((c) => h('button', { // v0.54.0: Mythic faces you've pulled come first
+      class: `face-tile${c.id === selectedId ? ' is-chosen' : ''}`, role: 'option', 'aria-selected': String(c.id === selectedId), 'aria-label': c.id >= 9500 ? c.name : `Face ${c.id - 9000}`,
       onClick: () => onPick(c),
     }, h('img', { src: characters.portraitUrl(c), alt: '', loading: 'lazy', decoding: 'async' }))));
 }

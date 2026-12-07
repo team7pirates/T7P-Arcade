@@ -5,7 +5,7 @@
 // RELEASING AN UPDATE: bump CACHE_VERSION (and APP_VERSION in core/version.js)
 // to the same number, and add any new files to APP_FILES.
 
-const CACHE_VERSION = '0.53.0';
+const CACHE_VERSION = '0.54.0';
 const APP_CACHE = `t7p-app-${CACHE_VERSION}`;
 const ART_CACHE = 't7p-art'; // portraits, models and music: kept across versions
 
@@ -49,6 +49,7 @@ const APP_FILES = [
   'core/cards.js',
   'core/card-view.js',
   'core/cards-quick.js',
+  'core/card-sets.js',
   'core/grid.js',
   'core/grid-board.js',
   'core/mode-kit.js',

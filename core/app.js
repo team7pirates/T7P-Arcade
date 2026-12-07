@@ -19,6 +19,7 @@ import { renderFightLab } from './screens/fight-lab.js';
 import { runCleanup } from './cleanup.js';
 import { renderFeedback } from './screens/feedback.js';
 import { renderBinder } from './screens/binder.js';
+import * as CARDS from './cards.js';
 import { playtime } from './playtime.js';
 import { startOutbox, status as feedbackStatus, markWelcomed } from './feedback.js';
 import { sheet } from './ui.js';
@@ -67,7 +68,8 @@ function drawPetals() {
 async function boot() {
   const app = document.getElementById('app');
   await store.init();
-  await Promise.all([settings.load(), profile.load(), records.load()]);
+  await Promise.all([settings.load(), profile.load(), records.load(), CARDS.load().catch(() => null)]); // v0.54.0: the binder, for card rewards
+  import('./card-sets.js').then((CS) => import('./ui.js').then(({ toast }) => CS.watch((t) => setTimeout(() => toast(t), 1200)))).catch(() => {});
   drawPetals();
   music.init();
   sfx.init();

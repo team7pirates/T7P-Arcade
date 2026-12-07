@@ -160,6 +160,15 @@ export const music = {
     });
   },
 
+  // v0.54.0: the Jukebox (trading card rewards) plays a chosen song now.
+  get tracks() { return TRACKS.slice(); },
+  get current() { return last; },
+  play(url) {
+    if (!TRACKS.includes(url)) return;
+    queue = queue.filter((x) => x !== url); queue.unshift(url);
+    this.next();
+  },
+
   // "Next song" in Settings.
   next() {
     if (!started) start();

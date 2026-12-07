@@ -2371,3 +2371,27 @@ body:has(.ph-open:not([hidden])) .dy-wrap, body:has(.ph-open:not([hidden])) .ff-
 .reduce-motion .tc-sheen, .reduce-motion .tc-spin, .reduce-motion .tc-ember, .reduce-motion .tc-stars { animation: none !important; }
 @media (max-width: 520px) { .tc-grid { grid-template-columns: repeat(2, 1fr); } .tc-family-slot { grid-column: span 2; flex-direction: column; } .tc-detail-card .tc { transform: scale(.9); } }
 .tc-meter { margin-top: 8px; max-width: 360px; display: flex; flex-direction: column; gap: 4px; }
+
+/* ---------- v0.54.0: card set rewards (phone) and animated borders ---------- */
+.ph-device[data-frame="foil"] { background: linear-gradient(135deg, #f7f9fc 0%, #9aa3b5 25%, #e8edf5 50%, #7e879a 75%, #f7f9fc 100%); border-color: #ffffff; }
+.ph-device[data-frame="cardgold"] { background: linear-gradient(135deg, #ffe7b0 0%, #b8872e 22%, #f0c075 45%, #8f6420 70%, #ffe7b0 100%); border-color: #ffe7b0; box-shadow: 0 0 30px rgba(240,192,117,.35); }
+.ph-device[data-frame="mythic"] { background: conic-gradient(from 0deg, #c27bff, #8fa8f0, #01a50a, #f0c075, #f88cb7, #8300c7, #c27bff); border-color: #e9d2ff; box-shadow: 0 0 36px rgba(194,123,255,.45); }
+.ph-screen[data-icons="foil-icons"] .ph-app-icon { background: linear-gradient(135deg, #f7f9fc, #9aa3b5 30%, #e8edf5 55%, #7e879a 80%) !important; color: #15131a; box-shadow: 0 0 0 1px rgba(255,255,255,.6), 0 4px 12px rgba(0,0,0,.4); }
+.ph-wp.is-locked, .ph-swatch.is-locked { background: repeating-linear-gradient(135deg, #1b1426 0 8px, #241a33 8px 16px) !important; color: #b8abc8; opacity: .85; }
+.ph-swatch.is-locked { display: grid; place-items: center; font-size: 12px; }
+/* Animated borders: an effect clip glowing around big Rare+ cards */
+.tc-fxwrap { position: relative; display: inline-block; }
+.tc-fxwrap > .tc-fxhalo { position: absolute; inset: -46px; width: calc(100% + 92px); height: calc(100% + 92px); object-fit: cover; mix-blend-mode: screen; pointer-events: none; z-index: 0; border-radius: 40px; -webkit-mask: radial-gradient(closest-side, transparent 62%, #000 78%, transparent 100%); mask: radial-gradient(closest-side, transparent 62%, #000 78%, transparent 100%); opacity: .95; }
+.tc-fxwrap > .tc { position: relative; z-index: 1; }
+.tc-fxwrap.is-small > .tc-fxhalo { inset: -22px; width: calc(100% + 44px); height: calc(100% + 44px); }
+/* Sets and rewards */
+.tc-sets { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.tc-set { padding: 12px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); display: flex; flex-direction: column; gap: 6px; }
+.tc-set.is-done { border-color: #F0C075; background: rgba(240,192,117,.08); }
+.tc-set ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: #b8abc8; }
+.tc-set li.is-on { color: #F0C075; }
+.tc-rewards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.tc-rewards li { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,.04); }
+.tc-rewards li.is-on { background: rgba(240,192,117,.12); }
+.tc-rew-ic { font-size: 22px; width: 28px; text-align: center; }
+.tc-jukebox { display: flex; flex-wrap: wrap; gap: 8px; }

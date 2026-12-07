@@ -8,6 +8,21 @@ import { h, fill, toast, sheet, closeSheet, confirmSheet } from './ui.js';
 import { characters } from './characters.js';
 import { store } from './store.js';
 import * as CARDS from './cards.js';
+import * as CS from './card-sets.js';
+import { loopClip } from './motion-art.js';
+import { settings } from './settings.js';
+import { music } from './music.js';
+import { profile } from './profile.js';
+
+// v0.54.0: animated borders. A Gemini effect loop glows around big Rare and
+// better cards: frost for Rare, fire for Legendary, shock for Mythic, or a
+// Fusion fighter's own element. Off with Reduce motion.
+const FX_BY_RARITY = { Rare: 'fx-frost', Legendary: 'fx-fire', Mythic: 'fx-shock' };
+export function withFx(el, c, small = false) {
+  const name = c.fx || FX_BY_RARITY[c.rarity];
+  if (!name || settings.reducedMotion()) return el;
+  return h('div', { class: `tc-fxwrap${small ? ' is-small' : ''}` }, loopClip(name, 'tc-fxhalo'), el);
+}
 
 const fmt = (n) => (n >= 1000000 ? `${Math.round(n / 100000) / 10}M` : n >= 1000 ? `${Math.round(n / 1000)}K` : String(n));
 const num = (c) => (c.mythic ? '1 OF 1' : `#${String(CARDS.numberOf(c.id)).padStart(3, '0')}`);
@@ -96,7 +111,7 @@ export function openCard(b, c, ctx = {}) {
   let confirming = false;
   const back = () => { if (ctx.reopen) setTimeout(ctx.reopen, 0); else if (ctx.after) ctx.after(); };
   const s = sheet({ title: c.name ? String(c.name).toUpperCase() : 'CARD', onClose: () => { if (!confirming) back(); }, content: h('div', { class: 'tc-detail' },
-    h('div', { class: 'tc-detail-card' }, big),
+    h('div', { class: 'tc-detail-card' }, withFx(big, c)),
     h('p', { class: 'caption muted' }, `Tap the card to flip it. ${c.copies > 1 ? `You have ${c.copies} copies.` : 'Your only copy.'}`),
     !sellable ? h('p', { class: 'caption gold' }, c.keepsake ? 'Keepsake: your own fighter from a save you replaced or deleted. It stays in your binder for good.' : c.kind === 'family' ? 'The T7P Family card can never be sold.' : 'Mythic.')
       : ctx.sellLabel ? h('div', { class: 'btn-row' },
@@ -133,7 +148,7 @@ export async function openPacks(ctx = {}) {
     });
     const reveal = (wrap, x) => {
       if (wrap.dataset.done) return; wrap.dataset.done = '1';
-      const el = cardEl(x.card, { small: true });
+      const el = CARDS.RANK[x.card.rarity] >= 2 ? withFx(cardEl(x.card, { small: true }), x.card, true) : cardEl(x.card, { small: true });
       fill(wrap, el, x.isNew ? h('span', { class: 'tc-new' }, 'NEW') : h('span', { class: 'tc-dupe' }, `×${x.card.copies}`));
       if (x.card.rarity === 'Mythic') wrap.classList.add('is-mythic');
     };
@@ -178,7 +193,7 @@ export async function binderView(ctx = {}) {
   const draw = () => {
     const all = CARDS.list(b);
     const s = CARDS.stats(b);
-    const views = [['all', 'ALL'], ['mine', 'MY PLAYERS'], ['dynasty', 'DYNASTY'], ['career', 'MY CAREER'], ['fusion', 'FUSION'], ['quick', 'QUICK PLAY'], ['keep', 'KEEPSAKES']];
+    const views = [['all', 'ALL'], ['sets', '🏅 SETS & REWARDS'], ['mine', 'MY PLAYERS'], ['dynasty', 'DYNASTY'], ['career', 'MY CAREER'], ['fusion', 'FUSION'], ['quick', 'QUICK PLAY'], ['keep', 'KEEPSAKES']];
     let cs = all.filter((c) => !c.mythic);
     if (st.view === 'mine') cs = cs.filter((c) => c.self && !c.keepsake);
     if (st.view === 'dynasty') cs = cs.filter((c) => c.mode === 'Dynasty');
@@ -207,11 +222,47 @@ export async function binderView(ctx = {}) {
             h('p', { class: 'caption muted' }, 'Sign all four in My Career. Can\'t be sold. Progress carries across careers.'))))))),
       h('div', { class: 'dy-chips', role: 'group', 'aria-label': 'Binder pages' }, views.map(([id, label]) => h('button', { class: `dy-chip${st.view === id ? ' is-on' : ''}`, 'aria-pressed': st.view === id ? 'true' : 'false', onClick: () => { st.view = id; draw(); } }, label)),
         h('label', { class: 'tc-sort' }, h('span', { class: 'caption muted' }, 'Sort '), h('select', { class: 'dy-select', onChange: (e) => { st.sort = e.target.value; draw(); } }, [['new', 'Newest'], ['rarity', 'Rarity'], ['value', 'Value']].map(([v, l]) => h('option', { value: v, selected: st.sort === v }, l))))),
+      st.view === 'sets' ? setsView(b, draw) :
       cs.length ? h('div', { class: 'tc-grid' }, cs.map(thumb)) : h('p', { class: 'body-text dy-panel' }, st.view === 'keep' ? 'No keepsakes. When you replace or delete a My Career or Forbidden Fusion save, that fighter\'s cards land here.' : 'No cards here yet. Finish a season in Dynasty or My Career to earn some.'));
   };
   draw();
   return root;
 }
+// ---------- Sets and rewards (v0.54.0) ----------
+const REW_ICON = { wallpaper: '🖼️', frame: '📱', icons: '✨', song: '🎵', face: '🧑' };
+const songName = (u) => u.replace('music/', '').replace('.mp3', '').split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
+function setsView(b, redraw) {
+  const p = CS.progress(b);
+  const special = p.filter((x) => x.kind === 'special'); const series = p.filter((x) => x.kind === 'series');
+  const done = p.filter((x) => x.done).length;
+  const nSongs = CS.songsUnlocked(p); const tracks = music.tracks;
+  const bar = (x) => h('div', { class: 'tc-bar' }, h('span', { style: `width:${Math.round((x.have / x.need) * 100)}%` }));
+  return h('div', { class: 'tc-binder' },
+    h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h gold' }, `🏅 SETS · ${done} OF ${p.length} COMPLETE`),
+      h('p', { class: 'caption muted' }, 'Finish a set to unlock phone wallpapers, frames and icons, Jukebox songs and faces. Rewards are just for looks; cards never make anyone stronger.'),
+      h('div', { class: 'tc-sets' }, special.map((x) => h('div', { class: `tc-set${x.done ? ' is-done' : ''}` },
+        h('span', { class: 'heading' }, `${x.done ? '✅ ' : ''}${x.name}`), h('span', { class: 'caption muted' }, x.help), bar(x),
+        h('ul', {}, x.parts.map(([label, on]) => h('li', { class: on ? 'is-on' : '' }, `${on ? '✓' : '·'} ${label.startsWith('Mythic ') && !on ? '???' : label}`))))))),
+    h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'SERIES 1 SETS'),
+      h('p', { class: 'caption muted' }, 'Own a base or foil card of every character in a series. Quick Play and Fusion packs are full of them.'),
+      h('div', { class: 'tc-sets' }, series.map((x) => h('div', { class: `tc-set${x.done ? ' is-done' : ''}` },
+        h('span', { class: 'heading' }, `${x.done ? '✅ ' : ''}${x.name}`), h('span', { class: 'caption muted' }, `${x.have} of ${x.need}`), bar(x))))),
+    h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, '🎁 REWARDS'),
+      h('ul', { class: 'tc-rewards' }, CS.REWARDS.filter((r) => r.kind !== 'face' || CS.unlocked(r.id)).map((r) => {
+        const on = CS.unlocked(r.id); const face = r.kind === 'face' ? characters.get(r.cid) : null;
+        return h('li', { class: on ? 'is-on' : '' }, h('span', { class: 'tc-rew-ic', 'aria-hidden': 'true' }, on ? REW_ICON[r.kind] : '🔒'),
+          h('span', { class: 'dy-list-text' }, h('span', {}, face ? `${face.name}'s face` : r.name), h('span', { class: 'caption muted' }, on ? (r.kind === 'face' ? 'Use it as your icon, or for a new My Career or Fusion fighter.' : r.kind === 'song' ? 'Pick what plays, below.' : 'Set it in your phone: Settings.') : r.how)),
+          face && on ? h('button', { class: 'btn btn-secondary btn-sm', onClick: async () => { await profile.update({ iconId: face.id }); toast(`${face.name} is your icon.`); } }, 'Use as icon') : null);
+      })),
+      h('p', { class: 'caption muted' }, 'Mythic faces show up here once you pull them.')),
+    h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, `🎵 JUKEBOX · ${Math.min(nSongs, tracks.length)} OF ${tracks.length} SONGS`),
+      nSongs ? h('div', { class: 'tc-jukebox' }, tracks.map((u, k) => (k < nSongs
+        ? h('button', { class: `btn ${music.current === u ? 'btn-primary' : 'btn-secondary'} btn-sm`, onClick: () => { music.play(u); toast(`Now playing: ${songName(u)}`); setTimeout(redraw, 300); } }, `▶ ${songName(u)}`)
+        : h('span', { class: 'tc-chip' }, '🔒 ???'))))
+        : h('p', { class: 'caption muted' }, 'Complete any Series 1 set to open the Jukebox: pick the song that plays. Each set after that adds one more song.'),
+      nSongs ? h('p', { class: 'caption muted' }, 'All songs still play on shuffle. The Jukebox lets you pick one now. Music volume 0 turns music off.') : null));
+}
+
 export function openBinder(ctx = {}) {
   ctx.reopen = () => openBinder(ctx);
   const holder = h('div', {}, h('p', { class: 'caption muted' }, 'Opening your binder…'));

@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.54.0",
+      "date": "2026-12-07",
+      "title": "Trading Cards: sets, rewards and animated borders",
+      "items": [
+        "Animated borders: open a Rare card and frost swirls around it. Legendary cards burn, Mythics crackle with shock, and Fusion cards glow in their fighter's element.",
+        "Sets: finish a Series 1 set (every character from one series) or a special set, like Every Mode, All Four Rarities, Foil Five, Award Winners or The Mythics. Find them in the binder under Sets & Rewards.",
+        "Rewards, just for looks: new phone wallpapers (Holo Foil, Gold Vault, Mythic Nebula, Binder Pages), phone frames (Silver Foil, Card Gold, Mythic) and Foil app icons.",
+        "The Jukebox: finish any series set to pick which song plays. Every set after that adds another song.",
+        "Pull a Mythic card and its face is yours: use it as your icon, or for a new My Career or Forbidden Fusion fighter.",
+        "A pop-up cheers when you finish a set."
+      ]
+    },
+    {
       "version": "0.53.0",
       "date": "2026-12-07",
       "title": "Trading Cards: every mode now earns cards",

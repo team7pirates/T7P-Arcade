@@ -21,7 +21,12 @@ import { sfx } from './sfx.js';
 import { profile } from './profile.js';
 import { markRead, openSnap, pendingMentions, newSnaps, thread as threadFor, pick, mentionBadge, snapBadge, badgeTotal, hushMentions, hushSnaps, readAll, dismissNote, clearNotes, snapBack, streakOf, STREAK_BONUS } from './phone-core.js';
 import * as D from './phone-dating.js';
-import { loadPrefs, getPrefs, setPrefs, wallpaperCss, lockWallpaper, shrinkImage, arrange, GRADIENTS, ARENAS, CLOCK_STYLES, CLOCK_COLORS, ICON_THEMES, FRAMES, SOUNDS, TEXT_SIZES } from './phone-prefs.js';
+import { loadPrefs, getPrefs, setPrefs, wallpaperCss, lockWallpaper, shrinkImage, arrange, GRADIENTS, ARENAS, CLOCK_STYLES, CLOCK_COLORS, ICON_THEMES, FRAMES, SOUNDS, TEXT_SIZES, LOCKED } from './phone-prefs.js';
+import * as CS from './card-sets.js';
+import { REWARDS } from './card-sets.js';
+// v0.54.0: options unlocked by trading card sets.
+const isLocked = (id) => !!LOCKED[id] && !CS.unlocked(LOCKED[id]);
+const lockHow = (id) => REWARDS.find((r) => r.id === LOCKED[id])?.how || 'Trading card reward';
 import { ai } from './ai.js';
 import { aiSetup } from './ai-setup.js';
 import { characterReply } from './phone-ai.js';
@@ -636,6 +641,7 @@ export function createPhone(opts) {
       const choose = (w) => setPrefs(wpFor === 'lock' ? { lock: w, sameWallpaper: false } : { home: w });
       const sw = (w, label) => {
         const on = cur && cur.kind === w.kind && String(cur.id) === String(w.id);
+        if (w.kind === 'grad' && isLocked(w.id)) return h('button', { class: 'ph-wp is-locked', 'aria-label': `${label}, locked: ${lockHow(w.id)}`, title: lockHow(w.id), onClick: () => flash(`🔒 ${label}: ${lockHow(w.id)} in your trading card binder.`) }, h('span', {}, `🔒 ${label}`));
         return h('button', { class: `ph-wp${on ? ' is-on' : ''}`, 'aria-pressed': String(!!on), 'aria-label': label, style: `background:${wallpaperCss(w)}`, onClick: async () => { await choose(w); sfx.play('pick'); draw(); } }, h('span', {}, label));
       };
       if (wpPick) {
@@ -694,9 +700,11 @@ export function createPhone(opts) {
     }
     if (setPage === 'look') {
       page('Look',
-        h('p', { class: 'ph-set-h' }, 'APP ICONS'), chips(ICON_THEMES, pr.icons, (id) => setPrefs({ icons: id })),
+        h('p', { class: 'ph-set-h' }, 'APP ICONS'), chips(ICON_THEMES.map(([id, l]) => [id, isLocked(id) ? `🔒 ${l}` : l]), pr.icons, (id) => (isLocked(id) ? flash(`🔒 ${lockHow(id)} in your trading card binder.`) : setPrefs({ icons: id }))),
         h('p', { class: 'ph-set-h' }, 'PHONE COLOR'),
-        h('div', { class: 'ph-swatches' }, FRAMES.map(([id, label, c]) => h('button', { class: `ph-swatch${pr.frame === id ? ' is-on' : ''}`, style: `background:${c}`, 'aria-label': label, title: label, onClick: async () => { await setPrefs({ frame: id }); sfx.play('pick'); draw(); } }))),
+        h('div', { class: 'ph-swatches' }, FRAMES.map(([id, label, c]) => (isLocked(id)
+          ? h('button', { class: 'ph-swatch is-locked', style: `background:${c}`, 'aria-label': `${label}, locked: ${lockHow(id)}`, title: `${label}: ${lockHow(id)}`, onClick: () => flash(`🔒 ${label}: ${lockHow(id)} in your trading card binder.`) }, '🔒')
+          : h('button', { class: `ph-swatch${pr.frame === id ? ' is-on' : ''}`, style: `background:${c}`, 'aria-label': label, title: label, onClick: async () => { await setPrefs({ frame: id }); sfx.play('pick'); draw(); } })))),
         h('p', { class: 'ph-muted' }, 'The phone color shows on bigger screens.'),
         h('p', { class: 'ph-set-h' }, 'TEXT SIZE'), chips(TEXT_SIZES, pr.text, (id) => setPrefs({ text: id })));
       return;

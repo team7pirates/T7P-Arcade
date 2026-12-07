@@ -32,7 +32,10 @@ export async function load() {
   cache = b;
   return b;
 }
-export async function save(b = cache) { if (b) { cache = b; await store.set(KEY, b); } }
+export const cached = () => cache; // v0.54.0: sync reads for unlock checks (null until loaded)
+export async function save(b = cache) { if (b) { cache = b; await store.set(KEY, b); listeners.forEach((f) => { try { f(b); } catch { /* ignore */ } }); } }
+const listeners = new Set();
+export const onChange = (f) => { listeners.add(f); return () => listeners.delete(f); };
 export const list = (b) => Object.values(b.cards);
 
 // A stable card number (#1-#400) from the id.

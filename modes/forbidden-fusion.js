@@ -34,6 +34,7 @@ import * as FC from './fusion-contracts.js';
 import * as PB from '../core/phone-bonds.js';
 import { sfx } from '../core/sfx.js';
 import * as CARDS from '../core/cards.js';
+import { unlockedFaces } from '../core/card-sets.js';
 import { earn as earnCards } from '../core/cards-quick.js';
 import { createPhone } from '../core/phone-ui.js';
 import * as PD from '../core/phone-dating.js';
@@ -347,7 +348,7 @@ export async function render() {
           search.hidden = shuffleBtn.hidden = cr.faceTab === 'original';
           if (cr.faceTab === 'original') {
             grid.classList.add('is-originals');
-            fill(grid, characters.originals.map((c) => h('button', { class: `ff-cr-face${cr.faceId === c.id ? ' is-on' : ''}`, 'aria-label': c.name, 'aria-pressed': String(cr.faceId === c.id), onClick: () => { cr.faceId = c.id; sfx.play('pick'); drawGrid(); preview(); } }, avatar(c, characters, 'md'))));
+            fill(grid, [...unlockedFaces(), ...characters.originals].map((c) => h('button', { class: `ff-cr-face${cr.faceId === c.id ? ' is-on' : ''}`, 'aria-label': c.name, 'aria-pressed': String(cr.faceId === c.id), onClick: () => { cr.faceId = c.id; sfx.play('pick'); drawGrid(); preview(); } }, avatar(c, characters, 'md'))));
             return;
           }
           grid.classList.remove('is-originals');
@@ -1093,7 +1094,7 @@ export async function render() {
     const c = {
       id: `ff:${slot}:${data.createdAt}|${key}`, src: `ff:${slot}:${data.createdAt}`, kind: 'fusion', self: true, cid: b.faceId ?? null,
       name: b.name, role: b.mainRole, second: b.secondRole || null, team: { name: `Tower fighter · File ${slot}`, abbr: 'FF', c1: { fire: '#FF6A2B', frost: '#4AB3F0', shock: '#E6C22E', drain: '#C0304A' }[el] || '#8300C7', c2: '#F0C075' },
-      power: b.powerLevel, aura: b.aura, clutch: b.clutch, rc: data.cardTitles.length === 1, rarity, mode: 'Forbidden Fusion',
+      power: b.powerLevel, aura: b.aura, clutch: b.clutch, rc: data.cardTitles.length === 1, rarity, mode: 'Forbidden Fusion', fx: `fx-${el}`,
       banner: `${r.hard ? 'HARD · ' : ''}${title} · FLOOR ${r.floor}`,
       boxes: [[b.powerLevel, 'POWER'], [b.aura, 'AURA'], [b.clutch, 'CLUTCH'], [r.floor, 'FLOOR'], [fmt(r.runBounty), 'BOUNTY'], [r.hard ? 'HARD' : 'NORMAL', 'MODE']],
       line: `Reached floor ${r.floor} of the Tower${r.hard ? ' on Hard' : ''}: ${title.toLowerCase()}.`,
