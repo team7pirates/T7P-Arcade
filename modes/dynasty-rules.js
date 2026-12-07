@@ -361,10 +361,90 @@ export function effPower(league, p, ctx = {}) {
 }
 export function fightCard(league, p, ctx = {}) {
   const big = ctx.big && p.hype >= 80 ? 1 : 0;
-  return {
+  const card = {
     id: p.cid, pid: p.pid, name: p.name, powerLevel: Math.min(99, effPower(league, p, ctx) + phoneBoost(league, p, 'power') + boost(league, p, 'power')), mainRole: p.role, secondRole: p.second,
     aura: Math.min(100, p.aura + boost(league, p, 'aura') + phoneBoost(league, p, 'aura')), clutch: Math.min(100, p.clutch + big * 8 + phoneBoost(league, p, 'clutch')), chaos: Math.min(100, p.chaos + boost(league, p, 'chaos') + phoneBoost(league, p, 'chaos')), franchise: p.franchise, portrait: p.portrait,
   };
+  return ctx.style ? applyStyle(card, ctx.style, ctx.counter) : card;
+}
+
+// ---------- v0.46.0: team styles (Dynasty fun tool 2, Game plans) ----------
+// Each team picks a style for every game. Every style trades something away;
+// each one counters another (aggressive > tempo > defensive > aggressive), and
+// the team that counters gets COUNTER_POWER on every card.
+export const STYLES = {
+  balanced: { label: 'Balanced', icon: '⚖️', short: 'No tricks. Nothing to counter.', mods: {} },
+  aggressive: { label: 'Aggressive', icon: '🔥', short: 'Specials hit harder and charge faster. Cards are a little easier to KO.', mods: { spMult: 1.1, meterMult: 1.05, hpMult: 0.985 } },
+  defensive: { label: 'Defensive', icon: '🛡️', short: 'A little more health and a last stand when low. Specials charge slower.', mods: { hpMult: 1.005, lastStand: 0.03, meterMult: 0.95 } },
+  tempo: { label: 'Tempo', icon: '⚡', short: 'Every card starts with a head start on its special meter. Specials hit a bit softer.', mods: { startMeter: 10, spMult: 0.97 } },
+};
+export const STYLE_IDS = Object.keys(STYLES);
+export const COUNTERS = { aggressive: 'tempo', tempo: 'defensive', defensive: 'aggressive' }; // key beats value
+export const counterOf = (style) => Object.keys(COUNTERS).find((k) => COUNTERS[k] === style) || null; // what beats it
+export const COUNTER_POWER = 2;
+export const beatsStyle = (a, b) => COUNTERS[a] === b;
+function applyStyle(card, style, counter) {
+  const m = STYLES[style]?.mods || {};
+  if (m.spMult) card.spMult = (card.spMult || 1) * m.spMult;
+  if (m.meterMult) card.meterMult = (card.meterMult || 1) * m.meterMult;
+  if (m.hpMult) card.hpMult = (card.hpMult || 1) * m.hpMult;
+  if (m.lastStand) card.lastStand = (card.lastStand || 0) + m.lastStand;
+  if (m.startMeter) card.startMeter = Math.min(100, (card.startMeter || 0) + m.startMeter);
+  if (counter) card.powerLevel = Math.min(99, card.powerLevel + COUNTER_POWER);
+  card.style = style;
+  return card;
+}
+// Each AI coach leans toward the style that suits their roster.
+export function styleLean(league, t) {
+  if (t.styleLean && t.styleLean.season === league.season) return t.styleLean.style;
+  const roles = (t.roster || []).map((pid) => league.players[pid]?.role);
+  const n = (r) => roles.filter((x) => x === r).length;
+  const score = { aggressive: n('Striker') * 2 + n('Mystic'), defensive: n('Tank') * 2 + n('Tactician'), tempo: n('Speedster') * 2 + n('Mystic') };
+  const style = Object.entries(score).sort((a, b) => b[1] - a[1])[0][0];
+  t.styleLean = { season: league.season, style };
+  return style;
+}
+const styleKey = (league) => `${league.season}-${league.phase}-${league.phase === 'playoffs' ? roundOf(league.playoffs || {}) : league.week}`;
+// The AI's call for this game: usually its lean, sometimes something else, and
+// a coach who's seen you run the same style 3 games straight may counter it.
+export function aiStyle(league, ti) {
+  const k = styleKey(league);
+  if (!league.styleCalls || league.styleCalls.k !== k) league.styleCalls = { k, map: {} };
+  const map = league.styleCalls.map;
+  if (map[ti]) return map[ti];
+  const t = league.teams[ti]; const rand = randOf(league);
+  const lean = styleLean(league, t);
+  let pick;
+  const u = league.user; const userLog = u ? (league.teams[u.team].styleLog || []).slice(-3) : [];
+  const facesUser = u && opponentOf(league, ti) === u.team;
+  if (facesUser && userLog.length === 3 && userLog.every((x) => x === userLog[0]) && userLog[0] !== 'balanced' && rand() < 0.35) pick = counterOf(userLog[0]);
+  else {
+    const r = rand();
+    pick = r < 0.55 ? lean : r < 0.7 ? 'balanced' : STYLE_IDS.filter((x) => x !== lean && x !== 'balanced')[r < 0.85 ? 0 : 1];
+  }
+  map[ti] = pick;
+  return pick;
+}
+function opponentOf(league, ti) {
+  if (league.phase === 'playoffs') {
+    const po = league.playoffs || {}; const all = [...(po.playin || []), ...(po.quarters || []), ...(po.semis || []), ...(po.final ? [po.final] : [])];
+    const g = all.find((x) => !x.result && (x.home === ti || x.away === ti));
+    return g ? (g.home === ti ? g.away : g.home) : null;
+  }
+  const g = (league.schedule[league.week - 1] || []).find((x) => x.home === ti || x.away === ti);
+  return g ? (g.home === ti ? g.away : g.home) : null;
+}
+export const styleOf = (league, ti) => (league.user && ti === league.user.team ? (league.user.style || 'balanced') : aiStyle(league, ti));
+// The fight-card context for one side of a game: big-game flag, style, counter.
+export function sideCtx(league, game, ti, big) {
+  const mine = styleOf(league, ti); const other = styleOf(league, ti === game.home ? game.away : game.home);
+  return { big, style: mine, counter: beatsStyle(mine, other) };
+}
+// A team's recent calls, for the scouting report.
+export function styleBook(league, ti) {
+  const log = league.teams[ti].styleLog || [];
+  const counts = Object.fromEntries(STYLE_IDS.map((s) => [s, log.filter((x) => x === s).length]));
+  return { log, counts, lean: styleLean(league, league.teams[ti]) };
 }
 // The OSM spotlight quote: +5 Aura or +2 Power for the user's roster for 3 weeks
 // (saves from before v0.43.0 may still hold a +5 Chaos quote).
@@ -435,8 +515,12 @@ export function playGame(league, game, lineups, { seed, events: givenEvents, res
   const rand = randOf(league);
   const big = isBigRivalry(game.home, game.away, league) || league.phase === 'playoffs';
   const blazing = heatOf(league, game.home, game.away) >= BLAZING;
-  const A = lineups.home.map((pid) => fightCard(league, league.players[pid], { big }));
-  const B = lineups.away.map((pid) => fightCard(league, league.players[pid], { big }));
+  const ctxH = sideCtx(league, game, game.home, big); const ctxA = sideCtx(league, game, game.away, big);
+  const A = lineups.home.map((pid) => fightCard(league, league.players[pid], ctxH));
+  const B = lineups.away.map((pid) => fightCard(league, league.players[pid], ctxA));
+  // v0.46.0: remember each side's style call (scouting reports read this).
+  for (const [ti, c] of [[game.home, ctxH], [game.away, ctxA]]) { const t = league.teams[ti]; t.styleLog = [...(t.styleLog || []), c.style].slice(-12); }
+  game.styles = { home: ctxH.style, away: ctxA.style };
   const odds = winChance(league, game.home, game.away);
   const rk = [league.teams[game.home].rank || 33, league.teams[game.away].rank || 33];
   const res = given || runMatch(A, B, { seed: seed ?? Math.floor(rand() * 2 ** 31) });

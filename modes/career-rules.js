@@ -267,8 +267,9 @@ export function lineupsFor(L, g) {
 export function cardsFor(L, g, lineups, approach) {
   const big = R.isBigRivalry(g.home, g.away, L) || L.phase === 'playoffs';
   const a = APPROACHES[approach] || APPROACHES.balanced;
-  const card = (pid) => {
-    const c = R.fightCard(L, L.players[pid], { big });
+  const ctx = { home: R.sideCtx(L, g, g.home, big), away: R.sideCtx(L, g, g.away, big) };
+  const card = (pid, side) => {
+    const c = R.fightCard(L, L.players[pid], ctx[side]);
     if (pid === L.career.pid) {
       if (a.power) c.powerLevel = Math.min(99, c.powerLevel + a.power);
       if (a.clutch) c.clutch = Math.min(100, (c.clutch || 50) + a.clutch);
@@ -284,7 +285,7 @@ export function cardsFor(L, g, lineups, approach) {
     }
     return c;
   };
-  return { home: lineups.home.map(card), away: lineups.away.map(card) };
+  return { home: lineups.home.map((pid) => card(pid, 'home')), away: lineups.away.map((pid) => card(pid, 'away')) };
 }
 
 // After your team's game: record it, sim the rest, end the week.

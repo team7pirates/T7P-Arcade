@@ -2149,3 +2149,13 @@ body:has(.ph-open:not([hidden])) .dy-wrap, body:has(.ph-open:not([hidden])) .ff-
 .dy-heat-row { display: flex; flex-direction: column; gap: 4px; margin: var(--space-2) 0; }
 .dy-heat-list .dy-list-text { gap: 4px; flex: 1; min-width: 0; }
 .dy-wk-heaticon { font-size: 40px; width: 70px; text-align: center; }
+
+/* ---------- v0.46.0: team styles in the Game Plan ---------- */
+.dy-style-log { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: var(--space-2) 0; }
+.dy-style-chip { padding: 3px 8px; border-radius: 6px; background: var(--surface-raised, #211830); border: 1px solid var(--border, #2E2440); font-size: 12px; font-weight: 600; }
+.dy-style-pick .dy-focus-opt > span .caption.gold { margin-top: 2px; }
+.dy-style-reveal.is-win { border-color: var(--success, #01A50A); }
+.dy-style-reveal.is-win .dy-swap-title { color: var(--success, #3FD06A); }
+.dy-style-reveal.is-loss { border-color: var(--danger, #FF5C7A); }
+.dy-style-reveal.is-loss .dy-swap-title { color: var(--danger, #FF5C7A); }
+.dy-style-reveal { border-color: var(--border, #2E2440); }

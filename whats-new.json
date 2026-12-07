@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.46.0",
+      "date": "2026-12-07",
+      "title": "Dynasty: game plans and team styles",
+      "items": [
+        "Pick a team style for every game in the Game Plan: ⚖️ Balanced, 🔥 Aggressive (harder, faster specials, a bit easier to KO), 🛡️ Defensive (a little more health and a last stand, slower specials) or ⚡ Tempo (a head start on every special meter, softer specials).",
+        "Styles counter each other: Aggressive beats Tempo, Tempo beats Defensive, Defensive beats Aggressive. Read the other coach right and every card of yours gets +2 Power.",
+        "Scouting: see which style the other coach leans toward with their roster, and their last six calls. Film-study coaches see the actual call.",
+        "Run the same style three games straight and the other coach may be ready for it.",
+        "Styles are revealed when you lock in, right next to the rival's lineup swap. Every AI team picks a style too, in Dynasty and in My Career."
+      ]
+    },
+    {
       "version": "0.45.0",
       "date": "2026-12-06",
       "title": "Dynasty: rivalries that build themselves",

@@ -2337,6 +2337,35 @@ export async function render() {
     drawGamePlan(g);
   }
 
+  // v0.46.0: the opponent's style tendencies, and (for film-study coaches) their call.
+  function stylePanel(pd) {
+    const bk = R.styleBook(L, pd.opp); const opp = team(pd.opp);
+    const recent = bk.log.slice(-6);
+    const lean = R.STYLES[bk.lean];
+    const filmStudy = L.user.quiz?.career === 'analyst';
+    const call = R.styleOf(L, pd.opp);
+    const mineLog = (me().styleLog || []).slice(-3);
+    const predictable = mineLog.length === 3 && mineLog.every((x) => x === mineLog[0]) && mineLog[0] !== 'balanced';
+    const answer = R.counterOf(bk.lean);
+    return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'SCOUTING: THEIR STYLE'),
+      h('p', { class: 'body-text' }, `${opp.coachName} leans `, h('b', {}, `${lean.icon} ${lean.label}`), ` with this roster and calls it about half the time.`),
+      h('div', { class: 'dy-style-log', 'aria-label': 'Their last calls' },
+        h('span', { class: 'caption muted' }, recent.length ? 'LAST CALLS' : 'No games on film yet.'),
+        recent.map((x) => h('span', { class: 'dy-style-chip', title: R.STYLES[x].label }, `${R.STYLES[x].icon} ${R.STYLES[x].label}`))),
+      answer ? h('p', { class: 'caption gold' }, `${R.STYLES[answer].icon} ${R.STYLES[answer].label} counters ${lean.label}: +${R.COUNTER_POWER} Power on every card if they run it.`) : null,
+      filmStudy ? h('p', { class: 'caption win' }, `Film study: they're running ${R.STYLES[call].icon} ${R.STYLES[call].label} this week.`) : null,
+      predictable ? h('p', { class: 'caption loss' }, `You've run ${R.STYLES[mineLog[0]].label} three games straight. He may be ready for it.`) : null);
+  }
+  function styleReveal(pd) {
+    if (!pd.locked) return null;
+    const mine = L.user.style || 'balanced'; const theirs = R.styleOf(L, pd.opp);
+    const win = R.beatsStyle(mine, theirs); const lose = R.beatsStyle(theirs, mine);
+    return h('div', { class: `dy-swap dy-style-reveal${win ? ' is-win' : lose ? ' is-loss' : ''}` },
+      h('p', { class: 'label-spaced' }, 'STYLES'),
+      h('p', { class: 'dy-swap-title' }, `${R.STYLES[mine].icon} ${R.STYLES[mine].label.toUpperCase()} vs ${R.STYLES[theirs].icon} ${R.STYLES[theirs].label.toUpperCase()}`),
+      h('p', { class: 'body-text' }, win ? `You read it right: your style counters theirs. +${R.COUNTER_POWER} Power on every card.` : lose ? `They read you: their style counters yours. +${R.COUNTER_POWER} Power on every card of theirs.` : 'No counter either way.'));
+  }
+
   function keysFor(pd) {
     const theirs = pd.theirs.map((pid) => L.players[pid]);
     const mine = players(me());
@@ -2395,6 +2424,7 @@ export async function render() {
       h('div', { class: 'dy-plan-grid' },
         h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'KEYS TO THE GAME'),
           h('ol', { class: 'dy-keys' }, keysFor(pd).map((k) => h('li', {}, k)))),
+        stylePanel(pd),
         h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'AVAILABILITY'),
           avail.length ? h('ul', { class: 'dy-list' }, avail.map((p) => h('li', {}, crest(team(p.team), 22), h('span', { class: 'dy-list-text' }, h('span', {}, p.name), h('span', { class: 'caption muted' }, p.injury ? `Injured · ${p.injury} wk` : `Fatigue ${Math.round(p.fatigue)}`)), fatigueBar(p)))) : h('p', { class: 'caption muted' }, 'Everyone is fresh.')),
         h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'TALE OF THE TAPE'),
@@ -2412,6 +2442,14 @@ export async function render() {
         h('div', { class: 'dy-lu-head' }, h('span', { class: 'label-spaced' }, `YOU · ${t.abbr}`), h('span', { class: 'label-spaced' }, `${opp.abbr} · ${pd.locked ? 'FINAL' : 'THEIR ORDER'}`)),
         h('ol', { class: 'dy-lineup' }, rows),
         h('p', { class: 'dy-edges' }, `Edges: `, h('span', { class: 'win' }, `${edges} ▲`), ' · ', h('span', { class: 'loss' }, `${weak} ▼`)),
+        styleReveal(pd),
+        pd.locked ? null : h('fieldset', { class: 'dy-focus dy-style-pick' },
+          h('legend', { class: 'label-spaced' }, 'TEAM STYLE THIS GAME'),
+          R.STYLE_IDS.map((id) => { const st = R.STYLES[id]; const on = (L.user.style || 'balanced') === id; const beats = R.COUNTERS[id];
+            return h('label', { class: `dy-focus-opt${on ? ' is-on' : ''}` },
+              h('input', { type: 'radio', name: 'dy-style', value: id, checked: on, onChange: () => { L.user.style = id; save(); drawGamePlan(g); } }),
+              h('span', {}, h('span', { class: 'heading' }, `${st.icon} ${st.label}`), h('span', { class: 'caption muted' }, st.short),
+                beats ? h('span', { class: 'caption gold' }, `Counters ${R.STYLES[beats].label}`) : null)); })),
         pd.locked ? null : h('fieldset', { class: 'dy-focus' },
           h('legend', { class: 'label-spaced' }, 'TRAINING FOCUS THIS WEEK'),
           [['power', 'Push Power', 'Faster growth'], ['clutch', 'Sharpen Clutch', 'Clutch can rise'], ['rest', 'Rest the team', 'Recover 8 more fatigue']].map(([id, lab, sub]) => h('label', { class: `dy-focus-opt${focus === id ? ' is-on' : ''}` },
@@ -2462,8 +2500,8 @@ export async function render() {
     const pd = L.pending;
     const userHome = g.home === L.user.team;
     const big = R.isBigRivalry(g.home, g.away, L) || L.phase === 'playoffs';
-    const mineCards = pd.mine.map((pid) => R.fightCard(L, L.players[pid], { big }));
-    const theirCards = pd.final.map((pid) => R.fightCard(L, L.players[pid], { big }));
+    const mineCards = pd.mine.map((pid) => R.fightCard(L, L.players[pid], R.sideCtx(L, g, L.user.team, big)));
+    const theirCards = pd.final.map((pid) => R.fightCard(L, L.players[pid], R.sideCtx(L, g, pd.opp, big)));
     const stage = h('div', { class: 'ff-stage' });
     const after = h('div', { class: 'ff-after', hidden: true });
     fill(root, header('FIGHT NIGHT'), stage, after);
