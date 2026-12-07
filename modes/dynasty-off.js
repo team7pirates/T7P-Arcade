@@ -66,6 +66,7 @@ function setContract(p, perSeason, years) {
 
 // ---------- Save migration ----------
 export function migrate(L) {
+  renameSecrets(L);
   L.pantheon = L.pantheon || [];
   L.headshots = L.headshots || [];
   L.trades = L.trades || [];
@@ -110,19 +111,59 @@ export function buildDraftClass(L) {
   });
   addSpecialProspect(L, rand, used);
 }
-// A rare special prospect in a league's 3rd draft class. The roll is made once
-// per league (outside the league's random stream, so nothing else changes).
-const SPECIAL = { cid: 9500, name: 'Halestorm', series: 'Team7Pirates', franchise: 'Team7Pirates', role: 'Speedster', second: 'Mystic', chance: 0.25, classNo: 3 };
+// Rare secret prospects (v0.42.0 for one, v0.43.0 for three). Each has their
+// own roll, made once per league outside the league's random stream (so nothing
+// else changes), and their own draft class. Rarely, all three come in one class.
+const SECRETS = [
+  { cid: 9501, name: 'Yogi Phantom', series: 'Team7Pirates', franchise: 'Team7Pirates', role: 'Mystic', second: 'Striker', classNo: 2, aura: 72, clutch: 74, chaos: 58 },
+  { cid: 9500, name: 'Moneybag Khalil', series: 'Team7Pirates', franchise: 'Team7Pirates', role: 'Speedster', second: 'Mystic', classNo: 3, aura: 74, clutch: 72, chaos: 60 },
+  { cid: 9502, name: 'Cas Mori', series: 'Team7Pirates', franchise: 'Team7Pirates', role: 'Speedster', second: 'Tactician', classNo: 4, aura: 73, clutch: 73, chaos: 62 },
+];
+const SECRET_CHANCE = 0.25; // each, per league
+const TRIO_CHANCE = 0.05;   // all three in one class instead
+const TRIO_CLASS = 3;
+export const SECRET_CIDS = new Set(SECRETS.map((x) => x.cid));
+const OLD_NAMES = { 9500: ['Halestorm'] };
+// Saves made before a rename keep the old name on the card: fix it.
+export function renameSecrets(L) {
+  if (!L || !L.players) return L;
+  for (const p of Object.values(L.players)) {
+    const sx = SECRETS.find((x) => x.cid === p.cid);
+    if (sx && (OLD_NAMES[sx.cid] || []).includes(p.name)) p.name = sx.name;
+  }
+  return L;
+}
+function secretRolls(L) {
+  if (!L.secretRolls) {
+    L.secretRolls = {};
+    for (const sx of SECRETS) {
+      // v0.42.0 leagues already rolled for Khalil: keep that result.
+      L.secretRolls[sx.cid] = sx.cid === 9500 && L.specialRoll != null ? !!L.specialRoll : Math.random() < SECRET_CHANCE;
+    }
+    // A league already past the trio's class can't get the trio.
+    L.secretRolls.trio = (L.classNo || 0) < TRIO_CLASS && Math.random() < TRIO_CHANCE;
+  }
+  return L.secretRolls;
+}
 function addSpecialProspect(L, rand, used) {
   L.classNo = (L.classNo || 0) + 1;
-  if (L.specialRoll == null) L.specialRoll = Math.random() < SPECIAL.chance;
-  if (!L.specialRoll || L.classNo !== SPECIAL.classNo) return;
-  if (Object.values(L.players).some((p) => p.cid === SPECIAL.cid)) return;
-  const p = makeProspect(L, { cid: SPECIAL.cid, series: SPECIAL.series, franchise: SPECIAL.franchise, portrait: true, role: SPECIAL.role, second: SPECIAL.second }, rand, used);
-  Object.assign(p, { name: SPECIAL.name, power: 78, potential: 99, dev: 2, gen: true, gem: true, bust: false, iron: false, careerLen: 10, stars: 5,
-    aura: 74, clutch: 72, chaos: 60, hype: 65, lowKey: false, aiEye: 125 });
-  L.players[p.pid] = p;
-  L.draftClass.unshift(p.pid);
+  renameSecrets(L);
+  const rolls = secretRolls(L);
+  const coming = rolls.trio
+    ? (L.classNo === TRIO_CLASS ? SECRETS : [])
+    : SECRETS.filter((sx) => rolls[sx.cid] && sx.classNo === L.classNo);
+  if (rolls.trio && L.classNo === TRIO_CLASS) {
+    L.trioClass = L.season;
+    if (L.news) news(L, { kind: 'DRAFT', title: 'Three names nobody can find on tape', text: 'Scouts swear three Team7Pirates prospects entered the same class. Nobody has seen this before. Draft night is going to be loud.' });
+  }
+  for (const sx of coming.slice().reverse()) {
+    if (Object.values(L.players).some((p) => p.cid === sx.cid)) continue;
+    const p = makeProspect(L, { cid: sx.cid, series: sx.series, franchise: sx.franchise, portrait: true, role: sx.role, second: sx.second }, rand, used);
+    Object.assign(p, { name: sx.name, power: 78, potential: 99, dev: 2, gen: true, gem: true, bust: false, iron: false, careerLen: 10, stars: 5,
+      aura: sx.aura, clutch: sx.clutch, chaos: sx.chaos, hype: 65, lowKey: false, aiEye: 125 });
+    L.players[p.pid] = p;
+    L.draftClass.unshift(p.pid);
+  }
 }
 
 function prospectName(rand, used) {
@@ -222,7 +263,7 @@ export function startOffseason(L) {
       }
       if (t) t.roster = t.roster.filter((x) => x !== p.pid);
       p.retired = true; p.team = null; p.contract = null; p.retiredSeason = L.season;
-      if (p.cid !== SPECIAL.cid && !L.draftClass.some((pid) => L.players[pid].cid === p.cid)) L.headshots.push({ cid: p.cid, series: p.series, franchise: p.franchise, portrait: p.portrait, role: p.role, second: p.second });
+      if (!SECRET_CIDS.has(p.cid) && !L.draftClass.some((pid) => L.players[pid].cid === p.cid)) L.headshots.push({ cid: p.cid, series: p.series, franchise: p.franchise, portrait: p.portrait, role: p.role, second: p.second });
     }
   }
   L.headshots = L.headshots.slice(-160);

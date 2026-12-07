@@ -24,6 +24,7 @@ import * as T from './dynasty-tamper.js';
 import * as W from './dynasty-waivers.js';
 import * as CH from './dynasty-chamber.js';
 import { createPhone } from '../core/phone-ui.js';
+import { panelClip, burst } from '../core/motion-art.js';
 
 const help = howToPlay('dynasty', 'Dynasty', [
   'You are the new head coach of an Anime Fighting League team. Pick any team that missed last season\'s playoffs.',
@@ -359,7 +360,7 @@ export async function render() {
           h('p', { class: 'dy-next-name' }, `${opp.rank && opp.rank <= 25 ? `#${opp.rank} ` : ''}${opp.name}`.toUpperCase()),
           h('p', { class: 'caption muted' }, `${opp.w}-${opp.l} · ${team(g.home).arena}`))),
         rv ? h('p', { class: 'dy-trophy-line' }, `RIVALRY · ${rv[2].toUpperCase()} IS ON THE LINE`) : null,
-        (() => { const b = MD.boostNow(L); return b ? h('p', { class: `dy-boost is-${b.stat}` }, `OSM QUOTE: +${MD.QUOTE_BOOST} ${b.stat.toUpperCase()} · THROUGH WEEK ${Math.min(b.to, R.WEEKS)}`) : null; })(),
+        (() => { const b = MD.boostNow(L); return b ? h('p', { class: `dy-boost is-${b.stat}` }, `OSM QUOTE: +${MD.boostAmount(b.stat)} ${MD.boostLabel(b.stat)} · THROUGH WEEK ${Math.min(b.to, R.WEEKS)}`) : null; })(),
         (() => { const b = DP.boostText(L); return b ? h('p', { class: 'dy-boost is-phone' }, `📱 FROM YOUR PHONE: ${b} · THIS GAME`) : null; })(),
         (() => { const n = !L.user.autoSpend ? R.teamPoints(L, me()) : 0; return n ? h('button', { class: 'dy-boost is-phone dy-sp-alert', onClick: () => { tab = 'roster'; drawHub(); } }, `⬆ ${n} SKILL POINT${n > 1 ? 'S' : ''} TO SPEND · ROSTER ›`) : null; })(),
         trainRow(),
@@ -397,13 +398,15 @@ export async function render() {
     }
     const last = L.history[0];
     if (L.phase === 'offseason') {
-      return h('section', { class: 'dy-next dy-panel' },
+      const ours = last.champion === L.user.team;
+      return h('section', { class: `dy-next dy-panel${ours ? ' has-clip' : ''}` }, ours ? panelClip('grail') : null,
         h('p', { class: 'label-spaced gold' }, `THE OFF-SEASON · ${O.OFF_LABEL[L.off.step].toUpperCase()}`),
         h('p', { class: 'heading' }, `${team(last.champion).name} hold the Celestial Grail.`),
         offSteps(),
         h('button', { class: 'btn btn-primary btn-wide', onClick: drawOff }, 'Continue the off-season'));
     }
-    return h('section', { class: 'dy-next dy-panel' },
+    const won = last.champion === L.user.team;
+    return h('section', { class: `dy-next dy-panel${won ? ' has-clip' : ''}` }, won ? panelClip('grail') : null,
       h('p', { class: 'label-spaced gold' }, `SEASON ${last.season} COMPLETE`),
       h('p', { class: 'heading' }, `${team(last.champion).name} won the Celestial Grail.`),
       h('div', { class: 'btn-row' },
@@ -1474,6 +1477,7 @@ export async function render() {
             const ok = await confirmSheet({ title: `${DEV_LABEL[p.dev + 1].toUpperCase()}: ${p.name.toUpperCase()}?`, message: `Cap hit goes from ${c.hitNow} to ${c.hitAfter} for the ${c.left} season${c.left > 1 ? 's' : ''} left (+${c.extra} a season).`, confirmLabel: 'Upgrade' });
             if (!ok) return;
             const r = O.upgrade(L, p.pid); await save();
+            burst('aura-up');
             toast(`${r.gen ? `${p.name} is a GENERATIONAL TALENT.` : r.bust ? `${p.name} looks like a bust. The upgrade can't fix that.` : `${p.name} is now a ${DEV_LABEL[p.dev]}.`} Max ${r.max - r.raise} → ${r.max}${p.sp ? `: ${R.usablePoints(p)} banked point${R.usablePoints(p) === 1 ? '' : 's'} can go in now` : ''}.`);
             offUpgrade();
           } }, `→ ${DEV_LABEL[p.dev + 1]} · +${c.extra}`)
@@ -1628,7 +1632,7 @@ export async function render() {
     return h('section', { class: 'dy-panel dy-osm-banner' },
       p ? pAvatar(p, 'md') : null,
       h('div', { class: 'dy-list-text' }, h('p', { class: 'label-spaced gold' }, m.playoff ? `OSM · THE ${m.issue} ISSUE IS OUT` : m.preseason ? `OSM · THE SEASON ${m.season} PRESEASON ISSUE IS OUT` : m.review ? `OSM · SEASON ${m.season} IN REVIEW IS OUT` : m.legacy ? 'OSM · THE FINAL ISSUE' : `OSM · ISSUE ${m.issue} IS OUT`), h('p', { class: 'heading' }, m.cover.line),
-        m.spotlight?.pick ? h('p', { class: `caption ${m.spotlight.pick === 'aura' ? 'gold' : 'loss'}` }, `Your quote ran: +${MD.QUOTE_BOOST} ${m.spotlight.pick.toUpperCase()} for your roster for ${MD.QUOTE_WEEKS} weeks.`) : null),
+        m.spotlight?.pick ? h('p', { class: `caption ${m.spotlight.pick === 'aura' ? 'gold' : 'loss'}` }, `Your quote ran: +${MD.boostAmount(m.spotlight.pick)} ${MD.boostLabel(m.spotlight.pick)} for your roster for ${MD.QUOTE_WEEKS} weeks.`) : null),
       h('button', { class: 'btn btn-primary btn-sm', onClick: () => openMag(m) }, 'Read'));
   }
 
@@ -1762,7 +1766,7 @@ export async function render() {
       if (!sp.quotes) { fill(box, h('blockquote', { class: 'osm-quote' }, sp.quote, cite())); return; }
       if (sp.pick) {
         fill(box, h('blockquote', { class: 'osm-quote' }, sp.quotes[sp.pick], cite()),
-          h('p', { class: `osm-boost is-${sp.pick}` }, `+${MD.QUOTE_BOOST} ${sp.pick === 'aura' ? 'AURA' : 'CHAOS'} for your roster · weeks ${m.week + 1}–${m.week + MD.QUOTE_WEEKS}`));
+          h('p', { class: `osm-boost is-${sp.pick}` }, `+${MD.boostAmount(sp.pick)} ${MD.boostLabel(sp.pick)} for your roster · weeks ${m.week + 1}–${m.week + MD.QUOTE_WEEKS}`));
         return;
       }
       // Older v0.16.0 issues may still be waiting on a choice: run the Aura quote.

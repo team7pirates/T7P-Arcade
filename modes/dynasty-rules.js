@@ -349,16 +349,17 @@ export function effPower(league, p, ctx = {}) {
 export function fightCard(league, p, ctx = {}) {
   const big = ctx.big && p.hype >= 80 ? 1 : 0;
   return {
-    id: p.cid, pid: p.pid, name: p.name, powerLevel: Math.min(99, effPower(league, p, ctx) + phoneBoost(league, p, 'power')), mainRole: p.role, secondRole: p.second,
+    id: p.cid, pid: p.pid, name: p.name, powerLevel: Math.min(99, effPower(league, p, ctx) + phoneBoost(league, p, 'power') + boost(league, p, 'power')), mainRole: p.role, secondRole: p.second,
     aura: Math.min(100, p.aura + boost(league, p, 'aura') + phoneBoost(league, p, 'aura')), clutch: Math.min(100, p.clutch + big * 8 + phoneBoost(league, p, 'clutch')), chaos: Math.min(100, p.chaos + boost(league, p, 'chaos') + phoneBoost(league, p, 'chaos')), franchise: p.franchise, portrait: p.portrait,
   };
 }
-// The OSM spotlight quote: +5 Aura or Chaos for the user's roster for 3 weeks.
+// The OSM spotlight quote: +5 Aura or +2 Power for the user's roster for 3 weeks
+// (saves from before v0.43.0 may still hold a +5 Chaos quote).
 function boost(league, p, stat) {
   const b = league.user?.boost;
   if (!b || b.stat !== stat || b.season !== league.season || p.team !== league.user.team) return 0;
   const wk = league.phase === 'playoffs' ? WEEKS + 1 : league.week;
-  return wk >= b.from && wk <= b.to ? 5 : 0;
+  return wk >= b.from && wk <= b.to ? (stat === 'power' ? 2 : 5) : 0;
 }
 
 // v0.18.0: the phone (team texts, a rival coach's reply, a good date) adds a

@@ -16,6 +16,7 @@ import { runMatch } from './combat.js';
 import { FX, elementOf } from './elements.js';
 import { settings } from './settings.js';
 import { sfx } from './sfx.js';
+import { playOnce, warmFx } from './motion-art.js';
 
 const STATUS_LABEL = { burn: 'BURN', stun: 'STUN', guard: 'GUARD', fire: '🔥 BURN', frost: '❄️ FROZEN', shock: '⚡ SHOCK', drain: '🩸 DRAIN' };
 // v0.34.0: Mystic elements show on the card itself.
@@ -61,6 +62,7 @@ export function playMatch(container, { teamA, teamB, seed, speed: startSpeed, be
     lineupA,
   );
   container.replaceChildren(root);
+  if (!skipping) warmFx();
 
   const cardEls = { A: null, B: null };
 
@@ -116,6 +118,12 @@ export function playMatch(container, { teamA, teamB, seed, speed: startSpeed, be
     drawLineup('B');
     drawCard('A');
     drawCard('B');
+  }
+
+  // v0.43.0: Khalil's animated effects play once over a card's slot.
+  function fxOver(side, name) {
+    if (skipping) return;
+    playOnce(side === 'A' ? slotA : slotB, name, { rate: Math.min(2.5, 1.5 * speed), ms: Math.round(1700 / speed) });
   }
 
   function pop(side, text, cls) {
@@ -194,6 +202,7 @@ export function playMatch(container, { teamA, teamB, seed, speed: startSpeed, be
       case 'attack':
         flash(ev.side, ev.side === 'A' ? 'anim-lunge-r' : 'anim-lunge-l');
         if (ev.special) pop(ev.side, `${ev.move.toUpperCase()}!`, 'pop-move');
+        if (ev.special && !ev.dodged) fxOver(other(ev.side), 'fx-special');
         if (ev.heal) { live[ev.side].hp[live[ev.side].idx] = ev.hp; drawCard(ev.side); pop(ev.side, `+${fmt(ev.heal)}`, 'pop-heal'); }
         if (ev.dodged) { pop(other(ev.side), 'DODGE', 'pop-adv'); break; }
         if (ev.crit) pop(other(ev.side), 'CRIT!', 'pop-crit');
@@ -236,7 +245,7 @@ export function playMatch(container, { teamA, teamB, seed, speed: startSpeed, be
       case 'status':
         live[ev.side].status[ev.status] = true;
         drawCard(ev.side);
-        if (FX_KEYS.includes(ev.status)) pop(ev.side, STATUS_LABEL[ev.status], `pop-move pop-${ev.status}`);
+        if (FX_KEYS.includes(ev.status)) { pop(ev.side, STATUS_LABEL[ev.status], `pop-move pop-${ev.status}`); fxOver(ev.side, `fx-${ev.status}`); }
         break;
       case 'stunned':
         live[ev.side].status.stun = false;

@@ -13,6 +13,7 @@ import { openIconPicker } from './icon-picker.js';
 import { openGetTheApp } from './get-app.js';
 import { openRecords } from './records.js';
 import { store } from '../store.js';
+import { loopClip } from '../motion-art.js';
 import { shouldNudge, snooze, never, status as feedbackStatus, playtestDay, NUDGE } from '../feedback.js';
 
 export function renderMenu() {
@@ -161,6 +162,8 @@ async function fillArt(art) {
   try {
     const d = await store.get(`fusion:slot${p.fusionSlot || 1}`, null);
     const c = characters.get(d?.build?.faceId) || characters.get(p.iconId) || characters.list.find((x) => x.name === 'Vegeta');
+    art['forbidden-fusion'].classList.add('is-fusion');
+    art['forbidden-fusion'].append(loopClip('tower', 'mode-art-bg'));
     const img = pic(c); if (img) art['forbidden-fusion'].append(img);
   } catch { /* no art */ }
   // Dynasty: your team's crest over an arena (or a league crest).
@@ -171,7 +174,7 @@ async function fillArt(art) {
     art.dynasty.append(h('img', { class: 'mode-art-bg', src: 'art/afl/arenas/2001.webp', alt: '' }), h('img', { class: 'mode-art-crest', src: `art/afl/crests/${crest}.webp`, alt: '' }));
   } catch { /* no art */ }
   // My Career: the walk-out tunnel.
-  if (art['my-career']) { art['my-career'].classList.add('is-career'); art['my-career'].append(h('img', { src: 'art/lenz/tunnel.webp', alt: '' })); }
+  if (art['my-career']) { art['my-career'].classList.add('is-career'); art['my-career'].append(loopClip('tunnel', 'mode-art-bg')); }
   // Brawl: three fighters in a row.
   const three = bigNames.map((n) => characters.list.find((x) => x.name === n)).filter(Boolean).sort(() => Math.random() - 0.5).slice(0, 3);
   art.brawl.classList.add('is-trio');

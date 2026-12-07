@@ -34,7 +34,7 @@ export function renderSettings() {
     ),
 
     group('Display',
-      choice('Reduce motion', 'Fewer animations and no falling petals.', 'reducedMotion', s.reducedMotion, [
+      choice('Reduce motion', 'Still pictures instead of the animated backgrounds and fight effects, fewer animations and no falling petals.', 'reducedMotion', s.reducedMotion, [
         [null, 'Phone setting'], [true, 'On'], [false, 'Off'],
       ]),
       toggle('Colorblind tier colors', 'Tier badges use colors that differ in brightness, not just hue.', 'colorblindTiers', s.colorblindTiers),

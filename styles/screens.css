@@ -341,3 +341,12 @@ legend.set-text + .segmented { clear: both; }
 .face-tile.is-chosen { border-color: var(--brand-gold); box-shadow: 0 0 0 2px rgba(240,192,96,.35); }
 .face-tile:focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
 .ff-cr-faces.is-originals { max-height: 52vh; overflow-y: auto; }
+
+/* v0.43.0: the arena loop behind the loading screen. */
+.loading { position: relative; isolation: isolate; }
+.ld-bg { position: absolute; inset: -24px; width: calc(100% + 48px); height: calc(100% + 48px); z-index: -1; opacity: .42; -webkit-mask-image: radial-gradient(ellipse at 50% 40%, #000 45%, transparent 85%); mask-image: radial-gradient(ellipse at 50% 40%, #000 45%, transparent 85%); }
+
+/* v0.43.0: animated menu cards (the Tower behind your Fusion fighter, the tunnel for My Career). */
+.mode-art .fx-loop.mode-art-bg { position: absolute; inset: 0; right: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; -webkit-mask-image: none; mask-image: none; }
+.mode-art.is-fusion .fx-loop.mode-art-bg { opacity: .4; }
+.mode-art.is-career .fx-loop.mode-art-bg { opacity: .5; -webkit-mask-image: linear-gradient(180deg, #000 40%, transparent 100%); mask-image: linear-gradient(180deg, #000 40%, transparent 100%); }

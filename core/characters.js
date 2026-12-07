@@ -27,7 +27,9 @@ export const ORIGINAL_FACES = Array.from({ length: 40 }, (_, i) => {
   return { id: 9001 + i, name: `Original face #${i + 1}`, series: 'Original', franchise: 'Original', portrait: true, art: `art/players/cp${n}.webp`, original: true };
 });
 const EXTRA = new Map(ORIGINAL_FACES.map((c) => [c.id, c]));
-EXTRA.set(9500, { id: 9500, name: 'Halestorm', series: 'Team7Pirates', franchise: 'Team7Pirates', portrait: true, art: 'art/players/halestorm.webp', original: true });
+EXTRA.set(9500, { id: 9500, name: 'Moneybag Khalil', series: 'Team7Pirates', franchise: 'Team7Pirates', portrait: true, art: 'art/players/khalil.webp', original: true });
+EXTRA.set(9501, { id: 9501, name: 'Yogi Phantom', series: 'Team7Pirates', franchise: 'Team7Pirates', portrait: true, art: 'art/players/yogi.webp', original: true });
+EXTRA.set(9502, { id: 9502, name: 'Cas Mori', series: 'Team7Pirates', franchise: 'Team7Pirates', portrait: true, art: 'art/players/cas.webp', original: true });
 
 export const characters = {
   get loaded() { return !!roster; },

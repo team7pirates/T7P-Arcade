@@ -24,6 +24,9 @@ import * as C from './career-rules.js';
 import * as CP from './career-phone.js';
 import { createPhone } from '../core/phone-ui.js';
 import { originalsGrid, faceTabs } from '../core/face-grid.js';
+import { panelClip, burst } from '../core/motion-art.js';
+
+const auraShown = new Set(); // season wrap-ups that already showed the aura burst
 
 const NAME_MAX = 20;
 const fmt = (n) => Math.round(n).toLocaleString();
@@ -52,7 +55,7 @@ const help = howToPlay('my-career', 'My Career', [
 export async function render() {
   await profile.update({ lastMode: 'my-career' });
   let slot = profile.value.careerSlot || 1;
-  let L = await store.get(C.slotKey(slot), null);
+  let L = O.renameSecrets(await store.get(C.slotKey(slot), null));
   const root = h('section', { class: 'screen mode career dynasty' });
   let fightView = null;
   const live = () => !!(L && L.career && !L.career.retired && C.me(L).team != null);
@@ -136,7 +139,7 @@ export async function render() {
         h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, p ? p.name : `File ${n}`),
           h('span', { class: 'caption muted' }, !p ? 'Empty' : x.career.retired ? `Retired${x.career.retired.hof ? ' · Hall of Famer' : ''} · ${x.career.retired.seasons} seasons` : p.team != null ? `${x.teams[p.team].name} · Season ${p.career} · Power ${p.power}` : 'Draft night')),
         h('span', { class: 'btn-row' },
-          h('button', { class: 'btn btn-primary btn-sm', onClick: async () => { slot = n; await profile.update({ careerSlot: n }); L = x; L ? draw() : drawCreate(); } }, p ? 'Continue' : 'New career'),
+          h('button', { class: 'btn btn-primary btn-sm', onClick: async () => { slot = n; await profile.update({ careerSlot: n }); L = O.renameSecrets(x); L ? draw() : drawCreate(); } }, p ? 'Continue' : 'New career'),
           p ? h('button', { class: 'btn btn-secondary btn-sm', onClick: async () => {
             if (!(await confirmSheet({ title: 'DELETE THIS CAREER?', message: `${p.name}'s career is gone for good.`, confirmLabel: 'Delete', danger: true }))) return;
             await store.remove(C.slotKey(n)); if (n === slot) L = null; drawFiles();
@@ -224,14 +227,14 @@ export async function render() {
     const last = o.picks.slice(-8).reverse();
     const clock = o.pick < o.order.length ? team(o.order[o.pick]) : null;
     fill(root, header('Draft night', () => drawFiles()), h('div', { class: 'dy-content' },
-      done ? h('section', { class: 'dy-panel mc-drafted' },
+      done ? h('section', { class: 'dy-panel mc-drafted has-clip' }, panelClip('draft-stage'),
         crest(team(p.team), 96),
         h('p', { class: 'label-spaced gold' }, `ROUND ${p.draftRound} · PICK ${O.pickInRound(L, p.draftPick - 1)} (No. ${p.draftPick} overall)`),
         h('h2', { class: 'heading' }, `The ${team(p.team).name} select ${p.name}.`),
         h('p', { class: 'body-text' }, `A ${p.role} out of ${L.career.imported ? 'the Tower' : p.series}. Rookie deal: ${R.capHit(p)} a season for ${p.contract.years} seasons.`),
         p.draftPick <= C.TOP_PICK ? h('p', { class: 'dy-boost gold' }, `Top-${C.TOP_PICK} pick: they need you now. You start every game of your rookie season.`) : h('p', { class: 'caption muted' }, 'You\'ll have to earn your starts. Good grades build coach trust.'),
         h('button', { class: 'btn btn-primary btn-wide', onClick: async (e) => { e.target.disabled = true; C.finishPreseason(L); await save(); sfx.play('correct'); tab = 'week'; draw(); } }, 'Start your rookie season'))
-        : h('section', { class: 'dy-panel' },
+        : h('section', { class: 'dy-panel has-clip' }, panelClip('draft-stage'),
           h('div', { class: 'mc-me-row' }, face(p, 'lg'), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, p.name),
             h('span', { class: 'caption muted' }, `${p.role}${p.second ? ` / ${p.second}` : ''} · Power ${p.power} · max ${p.potential} · ${'★'.repeat(p.stars)}${'☆'.repeat(5 - p.stars)}`),
             h('span', { class: 'caption' }, proj ? `Projected: No. ${proj}${proj > o.order.length ? ' (could go undrafted)' : ` · round ${proj > (o.r1 || 32) ? 2 : 1}`}` : ''))),
@@ -467,7 +470,7 @@ export async function render() {
     const r = L.career.retired; const p = P(); const tr = L.career.trophies || [];
     phone.show(false);
     fill(root, header('Retired', () => drawFiles()), h('div', { class: 'dy-content' },
-      h('section', { class: `dy-panel mc-retired${r.hof ? ' is-hof' : ''}` }, face(p, 'lg'),
+      h('section', { class: `dy-panel mc-retired${r.hof ? ' is-hof has-clip' : ''}` }, r.hof ? panelClip('hall') : null, face(p, 'lg'),
         h('p', { class: 'label-spaced gold' }, r.pantheon ? 'THE GENERATIONAL PANTHEON' : r.hof ? 'HALL OF FAME' : 'RETIRED'),
         h('h2', { class: 'heading' }, r.pantheon ? `${p.name} is one of the all-time greats.` : r.hof ? `${p.name} is a Hall of Famer.` : `${p.name} hangs them up.`),
         h('p', { class: 'body-text' }, `${r.seasons} seasons · ${r.teams.join(' → ')} · peak Power ${r.peak}. Hall of Fame score ${r.score} (the line is ${CP.HOF_LINE}).`),
@@ -481,7 +484,7 @@ export async function render() {
     phone.show(false);
     const hall = await CP.hallList();
     fill(root, header('The Hall', () => (L ? draw() : drawFiles())), h('div', { class: 'dy-content' },
-      h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h gold' }, 'EVERY CAREER YOU FINISHED'),
+      h('section', { class: 'dy-panel has-clip' }, panelClip('hall'), h('h2', { class: 'dy-h gold' }, 'EVERY CAREER YOU FINISHED'),
         h('p', { class: 'caption muted' }, `Hall of Fame line: a score of ${CP.HOF_LINE}. Titles, the GPT, awards, Player of the Week, seasons, knockouts and peak Power all count.`),
         hall.length ? h('ul', { class: 'dy-list' }, hall.map((x) => { const c = x.cid != null ? characters.get(x.cid) : null; return h('li', { class: x.hof ? 'is-you' : '' }, c ? avatar(c, characters, 'sm') : null,
           h('span', { class: 'dy-list-text' }, h('span', {}, `${x.pantheon ? '🌌 ' : x.hof ? '🏛️ ' : ''}${x.name}`), h('span', { class: 'caption muted' }, `${x.seasons} seasons · ${x.teams.join(' → ')} · ${x.titles} title${x.titles === 1 ? '' : 's'} · ${x.trophies} trophies · score ${x.score}`))); }))
@@ -495,8 +498,11 @@ export async function render() {
     const lines = [s.champion ? '🏆 Champions: you won the Celestial Grail.' : null, s.gpt ? '👑 You are the GPT, the league\'s best player.' : null, s.roy ? `🌟 Rookie of the Year. Your growth moves up to ${['Normal', 'Star', 'Superstar'][p.dev]}.` : null,
       s.role ? `🎖️ ${s.role}: the best ${p.role} in the league.` : null, s.allAfl ? '⭐ All-AFL First Team.' : null, s.awakening ? `🔥 ${R.AWARDS.awakening}: the biggest jump of any young card.` : null, s.phoenix ? `🐦‍🔥 ${R.AWARDS.phoenix}.` : null,
       s.breakout ? '📈 Breakout jump: +3 Power and +5 to your max.' : null, s.potw ? `🏅 Player of the Week ${s.potw} time${s.potw > 1 ? 's' : ''}.` : null].filter(Boolean);
+    // v0.43.0: a golden aura bursts once when your growth jumps (ROY, breakout, Awakening).
+    const fxKey = `${p.pid}:${p.career}`;
+    if ((s.roy || s.breakout || s.awakening) && !auraShown.has(fxKey)) { auraShown.add(fxKey); setTimeout(() => burst('aura-up'), 350); }
     fill(root, header(`Season ${p.career} wrap-up`, () => drawFiles()), h('div', { class: 'dy-content' },
-      h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h gold' }, `SEASON ${p.career} · ${t.name.toUpperCase()} ${s.w}-${s.l}`),
+      h('section', { class: `dy-panel${s.champion ? ' has-clip' : ''}` }, s.champion ? panelClip('grail') : null, h('h2', { class: 'dy-h gold' }, `SEASON ${p.career} · ${t.name.toUpperCase()} ${s.w}-${s.l}`),
         h('div', { class: 'mc-stats' }, stat('GAMES', st.gp), stat('RECORD', `${st.w}-${st.l}`), stat('DAMAGE', fmt(st.dmg)), stat('KO', st.ko), stat('SPECIALS', st.sp), stat('POWER', s.power)),
         lines.length ? h('ul', { class: 'mc-awards' }, lines.map((x) => h('li', { class: 'body-text' }, x))) : h('p', { class: 'body-text' }, 'No hardware this year. Back to work.')),
       s.pay ? h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'PAYDAY'),

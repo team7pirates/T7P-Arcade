@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.43.0",
+      "date": "2026-12-06",
+      "title": "The arcade comes alive",
+      "items": [
+        "Animated effects in every fight: Mystic burns, freezes, shocks and drains now erupt over the card they hit, and a special move lands with a full impact burst.",
+        "Moving backgrounds: an arena under the spotlights on the loading screen, the storm-lit Tower behind Forbidden Fusion, the walk-out tunnel on My Career, draft night under the stage lights, the Celestial Grail when your team wins it, and the Hall when you're inducted.",
+        "A golden aura bursts when one of your fighters levels up: Dynasty development upgrades, and Rookie of the Year or a breakout jump in My Career.",
+        "Dynasty: the magazine's fiery quote now gives +2 Power to your roster for 3 weeks (it still said Chaos).",
+        "Reduce motion (Settings) swaps every animation for a still picture."
+      ]
+    },
+    {
       "version": "0.42.0",
       "date": "2026-11-23",
       "title": "40 original faces for your fighters",

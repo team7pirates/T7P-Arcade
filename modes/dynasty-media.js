@@ -81,6 +81,11 @@ function gradeDojo(L, games) {
 // team's form (hot, winning, even, losing, cold).
 export const QUOTE_BOOST = 5;
 export const QUOTE_WEEKS = 3;
+// v0.43.0: Chaos became Power in v0.36, so the fiery quote now boosts Power.
+// Power moves fights far more than Aura, so it's +2 (like POWER UP), not +5.
+export const POWER_QUOTE_BOOST = 2;
+export const boostAmount = (stat) => (stat === 'power' ? POWER_QUOTE_BOOST : QUOTE_BOOST);
+export const boostLabel = (stat) => (stat === 'aura' ? 'AURA' : stat === 'power' ? 'POWER' : 'CHAOS');
 export function moodOf(t) {
   if (t.streak >= 3) return 'hot';
   if (t.streak <= -3) return 'cold';
@@ -115,7 +120,7 @@ export function spotlightQuotes(L, t, star) {
   const rv = R.rival(L, t.i);
   const fill = (q) => q.replace('${star}', star.name).replace('${rival}', rv ? L.teams[rv.team].name : 'the rest of the league');
   const pick = (arr) => fill(arr[Math.floor(R.nextRand(L) * arr.length)]);
-  return { aura: pick(pool.aura), chaos: pick(pool.chaos) };
+  return { aura: pick(pool.aura), power: pick(pool.chaos) };
 }
 export function chooseQuote(L, mag, stat) {
   const sp = mag?.spotlight; if (!sp || sp.pick) return false;
@@ -165,7 +170,7 @@ export function makeIssue(L) {
           : `${t.name} are behind where the front office wants them ("${R.EXPECT_LABEL[t.stage].toLowerCase()}"). ${L.user.coach} needs a run.`,
         mood: moodOf(t), quotes: spotlightQuotes(L, t, star),
         // The magazine runs one quote at random (Khalil: a choice would always be Aura).
-        pick: R.nextRand(L) < 0.5 ? 'aura' : 'chaos',
+        pick: R.nextRand(L) < 0.5 ? 'aura' : 'power',
       };
       L.user.boost = { stat: spotlight.pick, season: L.season, from: week + 1, to: week + QUOTE_WEEKS, issue };
     }

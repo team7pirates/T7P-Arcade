@@ -5,7 +5,7 @@
 // RELEASING AN UPDATE: bump CACHE_VERSION (and APP_VERSION in core/version.js)
 // to the same number, and add any new files to APP_FILES.
 
-const CACHE_VERSION = '0.42.0';
+const CACHE_VERSION = '0.43.0';
 const APP_CACHE = `t7p-app-${CACHE_VERSION}`;
 const ART_CACHE = 't7p-art'; // portraits, models and music: kept across versions
 
@@ -76,6 +76,7 @@ const APP_FILES = [
   'core/screens/records.js',
   'core/screens/fight-lab.js',
   'core/screens/changelog.js',
+  'core/motion-art.js',
   'modes/grids.js',
   'modes/gauntlet.js',
   'modes/tier-target.js',
@@ -176,6 +177,13 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // v0.43.0: video clips (art/fx). Phones ask for videos in pieces (a Range
+  // request), so save the whole file once and hand back the piece asked for.
+  if (url.pathname.includes('/art/fx/') && url.pathname.endsWith('.mp4')) {
+    event.respondWith(serveVideo(req, url));
+    return;
+  }
+
   // Portraits, 3D models and music: saved the first time they are used.
   if (url.pathname.includes('/portraits/') || url.pathname.includes('/models/') || url.pathname.includes('/art/')
       || url.pathname.includes('/music/')) {
@@ -197,3 +205,38 @@ self.addEventListener('fetch', (event) => {
       .then((hit) => hit || fetch(req)),
   );
 });
+
+async function serveVideo(req, url) {
+  const cache = await caches.open(ART_CACHE);
+  const key = url.origin + url.pathname;
+  let full = await cache.match(key);
+  if (!full) {
+    try {
+      const res = await fetch(key, { cache: 'no-store' });
+      if (!res.ok) return res;
+      await cache.put(key, res.clone());
+      full = res;
+    } catch (e) {
+      return new Response('', { status: 504 });
+    }
+  }
+  const range = req.headers.get('range');
+  if (!range) return full;
+  const buf = await full.clone().arrayBuffer();
+  const m = /bytes=(\d*)-(\d*)/.exec(range);
+  const size = buf.byteLength;
+  let start = m && m[1] ? Number(m[1]) : 0;
+  let end = m && m[2] ? Number(m[2]) : size - 1;
+  if (m && !m[1] && m[2]) { start = Math.max(0, size - Number(m[2])); end = size - 1; }
+  end = Math.min(end, size - 1);
+  if (start > end || start >= size) return new Response('', { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
+  return new Response(buf.slice(start, end + 1), {
+    status: 206,
+    headers: {
+      'Content-Type': 'video/mp4',
+      'Content-Range': `bytes ${start}-${end}/${size}`,
+      'Content-Length': String(end - start + 1),
+      'Accept-Ranges': 'bytes',
+    },
+  });
+}

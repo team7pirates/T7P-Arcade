@@ -267,3 +267,12 @@ button { cursor: pointer; }
 .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after {
   animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important;
 }
+
+/* v0.43.0: animated clips (core/motion-art.js). */
+.fx-loop { display: block; object-fit: cover; pointer-events: none; }
+.fx-once { position: absolute; inset: 0; z-index: 5; width: 100%; height: 100%; object-fit: cover; mix-blend-mode: screen; pointer-events: none; border-radius: inherit; animation: fx-once-fade var(--fx-ms, 1600ms) ease-out forwards; }
+@keyframes fx-once-fade { 0% { opacity: 0; } 10% { opacity: 1; } 72% { opacity: 1; } 100% { opacity: 0; } }
+.reduce-motion .fx-once { display: none; }
+.fx-burst { position: fixed; left: 50%; top: 50%; z-index: 9000; width: min(70vw, 420px); aspect-ratio: 9 / 16; transform: translate(-50%, -50%); pointer-events: none; }
+.has-clip { position: relative; isolation: isolate; overflow: hidden; }
+.has-clip > .panel-clip { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; opacity: .32; -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent); mask-image: linear-gradient(180deg, #000 55%, transparent); }

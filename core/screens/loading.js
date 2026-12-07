@@ -12,6 +12,7 @@ import { h, icon, avatar } from '../ui.js';
 import { characters } from '../characters.js';
 import { MODES, modeById } from '../modes.js';
 import { profile } from '../profile.js';
+import { loopClip } from '../motion-art.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -34,6 +35,7 @@ export async function runLoading(app, { onRetry } = {}) {
   const subText = h('span', {}, 'PREPARING YOUR ARCADE');
 
   const screen = h('section', { class: 'loading', 'aria-label': 'Loading T7P Arcade' },
+    loopClip('arena-loading', 'ld-bg'),
     h('header', { class: 'ld-head panel' },
       h('h1', { class: 'display-xl ld-title' }, 'LOADING ', h('span', { class: 'gold' }, 'T7P ARCADE')),
       h('p', { class: 'label-spaced ld-sub', 'aria-live': 'polite' }, h('span', { class: 'gold' }, '>>> '), subText),
