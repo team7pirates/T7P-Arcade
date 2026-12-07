@@ -114,6 +114,16 @@ export function teamCard(L, m) {
 }
 R.hooks.afterMove = (L, m) => teamCard(L, m);
 
+// v0.53.0 (My Career story): beat the player who called you out → a "Rival defeated" card of your fighter.
+export function rivalCard(L, q, week) {
+  if (!L.cardSrc || !L.career) return null;
+  const p = L.players[L.career.pid]; if (!p || !q) return null;
+  const c = snapshot(L, p, { award: 'rival', banner: 'RIVAL DEFEATED', self: true, rc: false, agent: AGENT_NAME[L.career.agent || 'nia'], line: `Called out by ${q.name}. Answered in Week ${week}, head-to-head, and won.` });
+  c.id = `${L.cardSrc}|rival|${L.season}|${q.pid}`; c.rarity = 'Rare';
+  L.cardTeamDrops = [...(L.cardTeamDrops || []), c];
+  return c;
+}
+
 export const pending = (L) => (L.cardDrops || []).reduce((n, d) => n + d.cards.length + d.packs.length * CARDS.PACK_SIZE, 0) + (L.cardTeamDrops || []).length;
 
 // Put everything waiting into the binder. Returns what happened.

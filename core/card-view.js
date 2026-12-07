@@ -43,7 +43,7 @@ export function cardEl(c, opts = {}) {
     rar === 'mythic' ? h('div', { class: 'tc-spin', 'aria-hidden': 'true' }) : null,
     h('div', { class: 'tc-body' },
       rar === 'mythic' ? h('div', { class: 'tc-stars', 'aria-hidden': 'true' }) : null,
-      h('div', { class: 'tc-strip' }, h('span', {}, num(c)), h('span', {}, c.kind === 'family' ? 'MY CAREER' : c.mythic ? 'TEAM7PIRATES' : c.season != null ? `SEASON ${c.season}` : '')),
+      h('div', { class: 'tc-strip' }, h('span', {}, num(c)), h('span', {}, c.kind === 'family' ? 'MY CAREER' : c.mythic ? 'TEAM7PIRATES' : c.kind === 'base' ? 'SERIES 1' : c.kind === 'fusion' ? 'FORBIDDEN FUSION' : c.season != null ? `SEASON ${c.season}` : '')),
       h('div', { class: 'tc-picwrap' }, portrait(c),
         c.rc && !c.mythic ? h('span', { class: 'tc-rc' }, 'RC') : null,
         c.banner ? h('div', { class: 'tc-banner' }, c.banner) : null),
@@ -62,6 +62,7 @@ export function cardEl(c, opts = {}) {
     h('div', { class: 'tc-back-top' }, h('span', { class: 'tc-t7p' }, 'T7P'), h('span', { class: 'tc-back-num' }, `${num(c)} · ${(c.rarity || 'Common').toUpperCase()}`)),
     h('div', {}, h('p', { class: 'tc-back-name' }, String(c.name || '').toUpperCase()),
       h('p', { class: 'tc-back-sub' }, [c.role, c.team?.name, c.season != null ? `Season ${c.season}` : null, c.mode].filter(Boolean).join(' · '))),
+    c.boxes ? h('div', { class: 'tc-stats' }, c.boxes.map(([v, k]) => box(String(v), k))) :
     c.kind === 'family' || c.kind === 'team' ? null : h('div', { class: 'tc-stats' },
       box(String(c.power ?? '—'), 'POWER'), box(String(c.aura ?? '—'), 'AURA'), box(String(c.clutch ?? '—'), 'CLUTCH'),
       box(c.mythic ? '—' : `${c.w || 0}-${c.l || 0}`, 'W-L'), box(c.mythic ? '—' : String(c.ko || 0), 'KOS'), box(c.mythic ? '—' : fmt(c.dmg || 0), 'DAMAGE')),
@@ -97,7 +98,7 @@ export function openCard(b, c, ctx = {}) {
   const s = sheet({ title: c.name ? String(c.name).toUpperCase() : 'CARD', onClose: () => { if (!confirming) back(); }, content: h('div', { class: 'tc-detail' },
     h('div', { class: 'tc-detail-card' }, big),
     h('p', { class: 'caption muted' }, `Tap the card to flip it. ${c.copies > 1 ? `You have ${c.copies} copies.` : 'Your only copy.'}`),
-    !sellable ? h('p', { class: 'caption gold' }, c.keepsake ? 'Keepsake: your own player from a career you replaced. It stays in your binder for good.' : c.kind === 'family' ? 'The T7P Family card can never be sold.' : 'Mythic.')
+    !sellable ? h('p', { class: 'caption gold' }, c.keepsake ? 'Keepsake: your own fighter from a save you replaced or deleted. It stays in your binder for good.' : c.kind === 'family' ? 'The T7P Family card can never be sold.' : 'Mythic.')
       : ctx.sellLabel ? h('div', { class: 'btn-row' },
         h('button', { class: 'btn btn-primary', disabled: !why.ok, onClick: async () => {
           if (c.copies <= 1 || CARDS.RANK[c.rarity] >= 2) {
@@ -163,6 +164,10 @@ export function showCollected(res, ctx = {}) {
 }
 
 // ---------- The binder ----------
+function packMeter(b) {
+  const n = b.qp || 0; const max = 6;
+  return h('div', { class: 'tc-meter' }, h('span', { class: 'caption muted' }, `Pack meter ${n}/${max}: every Quick Play game and Fusion climb fills it.`), h('div', { class: 'tc-bar' }, h('span', { style: `width:${Math.round((n / max) * 100)}%` })));
+}
 const FAMILY = [['t7c', 'T7C – Team7Cuts'], ['pirate', 'Pirate Cellular'], ['t7pprod', 'T7P Productions'], ['team7pirates', 'Team7Pirates']];
 export async function binderView(ctx = {}) {
   const b = await CARDS.load();
@@ -173,11 +178,13 @@ export async function binderView(ctx = {}) {
   const draw = () => {
     const all = CARDS.list(b);
     const s = CARDS.stats(b);
-    const views = [['all', 'ALL'], ['mine', 'MY PLAYERS'], ['dynasty', 'DYNASTY'], ['career', 'MY CAREER'], ['keep', 'KEEPSAKES']];
+    const views = [['all', 'ALL'], ['mine', 'MY PLAYERS'], ['dynasty', 'DYNASTY'], ['career', 'MY CAREER'], ['fusion', 'FUSION'], ['quick', 'QUICK PLAY'], ['keep', 'KEEPSAKES']];
     let cs = all.filter((c) => !c.mythic);
     if (st.view === 'mine') cs = cs.filter((c) => c.self && !c.keepsake);
     if (st.view === 'dynasty') cs = cs.filter((c) => c.mode === 'Dynasty');
     if (st.view === 'career') cs = cs.filter((c) => c.mode === 'My Career');
+    if (st.view === 'fusion') cs = cs.filter((c) => c.mode === 'Forbidden Fusion');
+    if (st.view === 'quick') cs = cs.filter((c) => c.mode === 'Quick Play');
     if (st.view === 'keep') cs = cs.filter((c) => c.keepsake);
     cs.sort(st.sort === 'rarity' ? (x, y) => CARDS.RANK[y.rarity] - CARDS.RANK[x.rarity] || y.got - x.got : st.sort === 'value' ? (x, y) => CARDS.value(y) - CARDS.value(x) : (x, y) => y.got - x.got);
     const famN = FAMILY.filter(([id]) => fam[id]).length;
@@ -190,7 +197,8 @@ export async function binderView(ctx = {}) {
       h('section', { class: 'dy-panel tc-head' },
         h('div', {}, h('p', { class: 'label-spaced gold' }, 'T7P ARCADE · TRADING CARDS · SERIES 1'), h('h2', { class: 'display-md' }, 'YOUR BINDER'),
           h('p', { class: 'caption muted' }, `${s.unique} cards (${s.copies} with copies) · ${s.by.Common} Common · ${s.by.Rare} Rare · ${s.by.Legendary} Legendary · ${s.by.Mythic} Mythic`),
-          h('p', { class: 'caption muted' }, ctx.sellNote || 'Cards come from playing: a pack every season in Dynasty and My Career, plus award cards. Sell extra copies in Dynasty or My Career.')),
+          h('p', { class: 'caption muted' }, ctx.sellNote || 'Cards come from playing: a pack every season in Dynasty and My Career, award cards, your own fighters, and a pack meter that every Quick Play game and Fusion climb fills. Sell extra copies in Dynasty or My Career.'),
+          packMeter(b)),
         s.packs ? h('button', { class: 'btn btn-primary', onClick: () => openPacks({ after: draw, reopen: ctx.reopen }) }, `Open packs (${s.packs})`) : h('span', { class: 'caption muted' }, 'No packs waiting')),
       h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, '✦ MYTHICS'),
         h('div', { class: 'tc-grid tc-mythics' }, mythics.map((c, k) => (c ? thumb(c) : k < 3 ? mysterySlot('?', 'Mythic') : h('div', { class: 'tc-family-slot' }, mysterySlot('?', 'T7P Family'),
@@ -199,7 +207,7 @@ export async function binderView(ctx = {}) {
             h('p', { class: 'caption muted' }, 'Sign all four in My Career. Can\'t be sold. Progress carries across careers.'))))))),
       h('div', { class: 'dy-chips', role: 'group', 'aria-label': 'Binder pages' }, views.map(([id, label]) => h('button', { class: `dy-chip${st.view === id ? ' is-on' : ''}`, 'aria-pressed': st.view === id ? 'true' : 'false', onClick: () => { st.view = id; draw(); } }, label)),
         h('label', { class: 'tc-sort' }, h('span', { class: 'caption muted' }, 'Sort '), h('select', { class: 'dy-select', onChange: (e) => { st.sort = e.target.value; draw(); } }, [['new', 'Newest'], ['rarity', 'Rarity'], ['value', 'Value']].map(([v, l]) => h('option', { value: v, selected: st.sort === v }, l))))),
-      cs.length ? h('div', { class: 'tc-grid' }, cs.map(thumb)) : h('p', { class: 'body-text dy-panel' }, st.view === 'keep' ? 'No keepsakes. When you replace or delete a My Career save, that fighter\'s cards land here.' : 'No cards here yet. Finish a season in Dynasty or My Career to earn some.'));
+      cs.length ? h('div', { class: 'tc-grid' }, cs.map(thumb)) : h('p', { class: 'body-text dy-panel' }, st.view === 'keep' ? 'No keepsakes. When you replace or delete a My Career or Forbidden Fusion save, that fighter\'s cards land here.' : 'No cards here yet. Finish a season in Dynasty or My Career to earn some.'));
   };
   draw();
   return root;

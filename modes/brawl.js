@@ -11,6 +11,7 @@
 import { h, fill, toast, avatar, icon, sheet, closeSheet, confirmSheet } from '../core/ui.js';
 import { profile } from '../core/profile.js';
 import { records } from '../core/records.js';
+import { earn as earnCards } from '../core/cards-quick.js'; // v0.53.0: the pack meter
 import { store } from '../core/store.js';
 import { characters } from '../core/characters.js';
 import { characterCard, roleChips, tierBadge } from '../core/card.js';
@@ -600,6 +601,7 @@ export async function render() {
       return r;
     });
     lastGame = { ...g, finishIdx, champSeat, tmvp: { id: tmvp.c.id, dmg: tmvp.dmg }, newBest };
+    earnCards('Brawl', 1 + finishIdx);
     game = null;
     await save();
     drawOver();

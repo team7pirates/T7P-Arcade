@@ -42,7 +42,7 @@ export function numberOf(id) { let h = 0; for (const ch of String(id)) h = (h * 
 export function rarityFor(c) {
   if (c.mythic) return 'Mythic';
   if (['gpt', 'title', 'hof'].includes(c.award) || (c.power || 0) >= 99) return 'Legendary';
-  if (['roy', 'role', 'allafl', 'final-team'].includes(c.award)) return 'Rare';
+  if (['roy', 'role', 'allafl', 'final-team', 'rival'].includes(c.award)) return 'Rare';
   return 'Common';
 }
 // What a card is worth (sell value, in "points"; each mode turns this into its own reward).

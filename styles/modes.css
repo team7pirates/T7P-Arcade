@@ -2370,3 +2370,4 @@ body:has(.ph-open:not([hidden])) .dy-wrap, body:has(.ph-open:not([hidden])) .ff-
 @media (prefers-reduced-motion: reduce) { .tc-sheen, .tc-spin, .tc-ember, .tc-stars { animation: none !important; } .tc-inner, .tc { transition: none !important; } }
 .reduce-motion .tc-sheen, .reduce-motion .tc-spin, .reduce-motion .tc-ember, .reduce-motion .tc-stars { animation: none !important; }
 @media (max-width: 520px) { .tc-grid { grid-template-columns: repeat(2, 1fr); } .tc-family-slot { grid-column: span 2; flex-direction: column; } .tc-detail-card .tc { transform: scale(.9); } }
+.tc-meter { margin-top: 8px; max-width: 360px; display: flex; flex-direction: column; gap: 4px; }

@@ -8,6 +8,7 @@ import { h, fill, toast, confirmSheet } from '../core/ui.js';
 import { store } from '../core/store.js';
 import { profile } from '../core/profile.js';
 import { records } from '../core/records.js';
+import { earn as earnCards } from '../core/cards-quick.js'; // v0.53.0: the pack meter
 import { characters } from '../core/characters.js';
 import { generateGrid, DIFFICULTIES, cellPoints, fits } from '../core/grid.js';
 import { renderBoard, openGuess, emptyCells, filledCount, emojiGrid, shareText } from '../core/grid-board.js';
@@ -219,6 +220,7 @@ export async function render() {
     });
 
     lastResult = { ...s, correct, complete, flawless, newBest, streak };
+    earnCards('Grids', 1 + (complete ? 1 : 0) + (flawless ? 1 : 0));
     session = null;
     await store.remove(SAVE_KEY);
     drawResult();

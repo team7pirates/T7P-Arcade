@@ -7,6 +7,7 @@
 import { h, fill, toast, closeSheet } from '../core/ui.js';
 import { profile } from '../core/profile.js';
 import { records } from '../core/records.js';
+import { earn as earnCards } from '../core/cards-quick.js'; // v0.53.0: the pack meter
 import { generateGrid } from '../core/grid.js';
 import { renderBoard, openGuess, emptyCells, filledCount, shareText } from '../core/grid-board.js';
 import { modeHeader, howToPlay, createClock, formatTime } from '../core/mode-kit.js';
@@ -249,6 +250,7 @@ export async function render() {
       return g;
     });
     lastRun = { ...r, newBest };
+    earnCards('Gauntlet', 1 + Math.min(3, Math.floor(r.cleared / 3)));
     drawResult();
   }
 

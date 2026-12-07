@@ -10,6 +10,7 @@ import { store } from '../core/store.js';
 import { sfx } from '../core/sfx.js';
 import { profile } from '../core/profile.js';
 import { records } from '../core/records.js';
+import { earn as earnCards } from '../core/cards-quick.js'; // v0.53.0: the pack meter
 import { characters } from '../core/characters.js';
 import { categories } from '../core/grid.js';
 import { modeHeader, howToPlay } from '../core/mode-kit.js';
@@ -181,6 +182,7 @@ export async function render() {
       return r;
     });
     lastList = { ...l, rating, agree, newBest };
+    earnCards('Blind Tier List', 1 + (agree >= 6 ? 1 : 0) + (agree >= 8 ? 1 : 0));
     sfx.play(newBest ? 'fanfare' : agree >= 5 ? 'win' : 'gong');
     drawResult();
   }

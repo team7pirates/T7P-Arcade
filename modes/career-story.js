@@ -10,6 +10,7 @@ import * as R from './dynasty-rules.js';
 import * as C from './career-rules.js';
 import * as CP from './career-phone.js';
 import { say, chirp, lenzPost } from '../core/phone-core.js';
+import { rivalCard } from './cards-drop.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -67,9 +68,10 @@ const ARCS = {
       if (a.choice === 'quiet') return null;
       if (e.won) {
         L.career.rivalsBeaten = [...(L.career.rivalsBeaten || []), { season: L.season, name: q.name, cid: q.cid }];
+        rivalCard(L, q, e.week ?? a.data.week); // v0.53.0: a Rival defeated card
         lenzPost(ph, { who: p.name, cid: p.cid, caption: `Nice to meet you, ${q.name.split(' ')[0]}. 🤝`, likes: Math.round((ph.followers || 1500) * 0.14), when: `Week ${e.week}`, mine: true, verified: CP.fame(L) >= 70 });
-        if (a.choice === 'settle') { p.clutch = Math.min(100, (p.clutch || 50) + 2); return `You settled it with ${q.name} in the ring. +2 Clutch.`; }
-        p.hype = Math.min(100, p.hype + 3); return `You talked, then backed it up against ${q.name}. +3 Hype.`;
+        if (a.choice === 'settle') { p.clutch = Math.min(100, (p.clutch || 50) + 2); return `You settled it with ${q.name} in the ring. +2 Clutch, and a Rival Defeated card for your binder.`; }
+        p.hype = Math.min(100, p.hype + 3); return `You talked, then backed it up against ${q.name}. +3 Hype, and a Rival Defeated card for your binder.`;
       }
       if (a.choice === 'settle') { p.hype = Math.max(0, p.hype - 2); return `${q.name} won the head-to-head. −2 Hype.`; }
       p.hype = Math.max(0, p.hype - 4); return `You talked, then lost to ${q.name}. The internet doesn't forget: −4 Hype.`;

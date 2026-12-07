@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.53.0",
+      "date": "2026-12-07",
+      "title": "Trading Cards: every mode now earns cards",
+      "items": [
+        "The pack meter: every Grids, Gauntlet, Tier Target, Blind Tier List and Brawl game fills it, and so does every Forbidden Fusion climb. Better results fill it faster, and 6 points makes a pack.",
+        "Quick Play packs hold Series 1 base cards: one card for every character, with a rare foil version.",
+        "Forbidden Fusion: your fighter gets a card the first time a climb reaches each title, from Recruit to Immortal. Hard Mode titles are their own, rarer cards. Each of the 5 save files is its own card spot.",
+        "Delete a Forbidden Fusion file and that fighter's cards stay in your binder as keepsakes.",
+        "My Career: beat the rival who called you out and you get a Rival Defeated card.",
+        "The binder has new Fusion and Quick Play pages, and shows your pack meter."
+      ]
+    },
+    {
       "version": "0.52.0",
       "date": "2026-12-07",
       "title": "Trading Cards: Series 1",

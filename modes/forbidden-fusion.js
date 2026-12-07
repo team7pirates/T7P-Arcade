@@ -33,6 +33,8 @@ import * as FP from './fusion-phone.js';
 import * as FC from './fusion-contracts.js';
 import * as PB from '../core/phone-bonds.js';
 import { sfx } from '../core/sfx.js';
+import * as CARDS from '../core/cards.js';
+import { earn as earnCards } from '../core/cards-quick.js';
 import { createPhone } from '../core/phone-ui.js';
 import * as PD from '../core/phone-dating.js';
 
@@ -300,7 +302,11 @@ export async function render() {
               h('button', { class: 'btn btn-primary', onClick: async () => { await loadSlot(n); drawLab(); } }, 'Continue'),
               h('button', { class: 'btn btn-secondary', onClick: async () => {
                 const ok = await confirmSheet({ title: 'DELETE THIS FILE?', message: `${f.name}, ${fmt(d.lifetimeBounty || 0)} Bounty. This can't be undone.`, confirmLabel: 'Delete', danger: true });
-                if (ok) { await store.remove(dataKey(n)); await store.remove(runKey(n)); toast('File deleted.'); }
+                if (ok) {
+                  await store.remove(dataKey(n)); await store.remove(runKey(n));
+                  const bd = await CARDS.load(); const kept = CARDS.keepsake(bd, `ff:${n}:`); if (kept) await CARDS.save(bd); // v0.53.0
+                  toast(kept ? `File deleted. ${kept} card${kept === 1 ? '' : 's'} stay in your binder as keepsakes.` : 'File deleted.');
+                }
                 drawSlots();
               } }, 'Delete')));
         })),
@@ -1061,11 +1067,39 @@ export async function render() {
       .sort((a, b) => b.floor - a.floor || b.bounty - a.bounty)
       .slice(0, HOF_SIZE);
     const place = data.hof.indexOf(entry);
+    const card = await fusionCard(r);
     await saveData();
+    const pk = await earnCards('Forbidden Fusion', 1 + Math.min(4, Math.floor(r.floor / 5)), { quiet: true });
+    setTimeout(() => toast([card ? `🃏 New card: ${card.name}, ${card.banner}.` : '', pk?.packs ? 'New pack! Open it from Cards on the main menu.' : pk ? `+${pk.added} pack points (${pk.points}/6).` : ''].filter(Boolean).join(' ')), 900);
     lastRun = { ...r, lost, newBest, place: place >= 0 && r.floor > 0 ? place + 1 : null };
     run = null;
     await saveRun();
     drawOver();
+  }
+
+  // v0.53.0: trading cards. Your fighter gets a card the first time a climb
+  // reaches each title (Recruit, Contender ... Immortal); Hard Mode titles are
+  // their own cards, one rarity higher. 5 card spots: one per save file.
+  async function fusionCard(r) {
+    const title = titleFor(r.floor);
+    const key = `${r.hard ? 'hard:' : ''}${title}`;
+    data.cardTitles = data.cardTitles || [];
+    if (r.floor < 1 || data.cardTitles.includes(key) || !data.createdAt) return null;
+    data.cardTitles.push(key);
+    const base = { RECRUIT: 0, CONTENDER: 0, ASCENDANT: 0, 'TOWER LORD': 1, 'APEX FUSION': 2, IMMORTAL: 2 }[title] ?? 0;
+    const rarity = CARDS.RARITIES[Math.min(2, base + (r.hard ? 1 : 0))];
+    const b = r.build; const face = b.faceId != null ? characters.get(b.faceId) : null;
+    const el = ELEMENTS[face?.name] || b.element || 'fire';
+    const c = {
+      id: `ff:${slot}:${data.createdAt}|${key}`, src: `ff:${slot}:${data.createdAt}`, kind: 'fusion', self: true, cid: b.faceId ?? null,
+      name: b.name, role: b.mainRole, second: b.secondRole || null, team: { name: `Tower fighter · File ${slot}`, abbr: 'FF', c1: { fire: '#FF6A2B', frost: '#4AB3F0', shock: '#E6C22E', drain: '#C0304A' }[el] || '#8300C7', c2: '#F0C075' },
+      power: b.powerLevel, aura: b.aura, clutch: b.clutch, rc: data.cardTitles.length === 1, rarity, mode: 'Forbidden Fusion',
+      banner: `${r.hard ? 'HARD · ' : ''}${title} · FLOOR ${r.floor}`,
+      boxes: [[b.powerLevel, 'POWER'], [b.aura, 'AURA'], [b.clutch, 'CLUTCH'], [r.floor, 'FLOOR'], [fmt(r.runBounty), 'BOUNTY'], [r.hard ? 'HARD' : 'NORMAL', 'MODE']],
+      line: `Reached floor ${r.floor} of the Tower${r.hard ? ' on Hard' : ''}: ${title.toLowerCase()}.`,
+    };
+    const bd = await CARDS.load(); CARDS.addCards(bd, [c]); await CARDS.save(bd);
+    return c;
   }
 
   function drawOver() {

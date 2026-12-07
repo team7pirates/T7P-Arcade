@@ -9,6 +9,7 @@
 import { h, fill, toast, closeSheet, sheet, confirmSheet } from '../core/ui.js';
 import { profile } from '../core/profile.js';
 import { records } from '../core/records.js';
+import { earn as earnCards } from '../core/cards-quick.js'; // v0.53.0: the pack meter
 import { characters } from '../core/characters.js';
 import { characterCard } from '../core/card.js';
 import { modeHeader, howToPlay } from '../core/mode-kit.js';
@@ -349,6 +350,7 @@ export async function render() {
       return r;
     });
     lastGame = { ...g, newBest };
+    earnCards('Tier Target', 1 + (g.round >= 5 ? 1 : 0) + (newBest ? 1 : 0));
     sfx.play(newBest ? 'fanfare' : 'gong');
     drawOver();
   }
