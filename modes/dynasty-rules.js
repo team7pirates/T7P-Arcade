@@ -946,6 +946,7 @@ export function endSeason(league) {
   const coy = league.teams.slice().sort((a, b) => (b.w - expectedWins(b)) - (a.w - expectedWins(a)))[0];
   row.coachOfYear = coy.i;
   if (hooks.seasonRowRivalry) hooks.seasonRowRivalry(league, row);
+  if (hooks.seasonRowHonors) hooks.seasonRowHonors(league, row);
   if (hooks.seasonRow) hooks.seasonRow(league, row);
   if (hooks.seasonRowLegacy) hooks.seasonRowLegacy(league, row);
   if (hooks.seasonRowPhone) { try { hooks.seasonRowPhone(league, row); } catch { /* the phone never breaks the season */ } }

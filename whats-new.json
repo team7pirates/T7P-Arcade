@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "0.47.0",
+      "date": "2026-12-07",
+      "title": "Dynasty: Legacy rooms in the Museum",
+      "items": [
+        "Ring of Honor: every team retires the numbers of its greats. AI teams honor their franchise legends on their own; when one of yours retires after a big career with you, you can retire their number in the off-season (up to 2 a year).",
+        "Awards named for the greats: win the GPT twice, or the same role award twice, and that award can carry your name after you retire.",
+        "Charts: your team's wins by season (Grail and playoff years stand out), Celestial Grails by team, and any fighter's Power season by season.",
+        "Both rooms live in the Museum. Career charts start counting from this update."
+      ]
+    },
+    {
       "version": "0.46.0",
       "date": "2026-12-07",
       "title": "Dynasty: game plans and team styles",

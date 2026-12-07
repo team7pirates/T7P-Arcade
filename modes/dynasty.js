@@ -26,6 +26,7 @@ import * as CH from './dynasty-chamber.js';
 import { createPhone } from '../core/phone-ui.js';
 import { panelClip, burst } from '../core/motion-art.js';
 import * as RV from './dynasty-rivalry.js';
+import * as HN from './dynasty-honors.js';
 
 const help = howToPlay('dynasty', 'Dynasty', [
   'You are the new head coach of an Anime Fighting League team. Pick any team that missed last season\'s playoffs.',
@@ -197,7 +198,7 @@ export async function render() {
               s.complete ? h('p', { class: 'caption gold' }, '★ LEGACY COMPLETE · THE NEW ERA') : null,
               h('p', { class: 'caption muted' }, `${s.user.coach} · Season ${s.season} · ${s.phase === 'done' ? 'season complete' : s.phase === 'offseason' ? 'off-season' : s.phase === 'playoffs' ? 'playoffs' : `week ${s.week}`} · ${t.w}-${t.l}`))),
             h('div', { class: 'btn-row' },
-              h('button', { class: 'btn btn-primary', onClick: () => { L = RV.migrate(LG.migrate(MD.migrate(O.migrate(s)))); slot = n; enterDynasty(); } }, 'Continue'),
+              h('button', { class: 'btn btn-primary', onClick: () => { L = HN.migrate(RV.migrate(LG.migrate(MD.migrate(O.migrate(s))))); slot = n; enterDynasty(); } }, 'Continue'),
               h('button', { class: 'btn btn-secondary', onClick: async () => {
                 const ok = await confirmSheet({ title: 'DELETE THIS DYNASTY?', message: `${t.name}, season ${s.season}. This can't be undone.`, confirmLabel: 'Delete', danger: true });
                 if (ok) { await store.remove(slotKey(n)); await store.remove(`dynasty:photos:slot${n}`); toast('Save deleted.'); }
@@ -1373,6 +1374,18 @@ export async function render() {
       }))), null);
   }
 
+  // v0.47.0: retire a number for your greats (up to 2 a year).
+  function ringPanel() {
+    const cands = (L.honorCandidates || []).filter((c) => c.team === L.user.team);
+    if (!cands.length) return null;
+    const left = HN.RING_PER_YEAR - (L.honorsThisYear || 0);
+    return h('section', { class: 'dy-panel dy-ring' }, h('h2', { class: 'dy-h gold' }, 'RING OF HONOR'),
+      h('p', { class: 'caption muted' }, `They gave your franchise their best years. Retire a number and they hang in the Museum forever. ${left} pick${left === 1 ? '' : 's'} left this year.`),
+      h('ul', { class: 'dy-list' }, cands.map((c) => { const p = L.players[c.pid]; const done = HN.isHonored(L, c.team, c.pid);
+        return h('li', {}, pAvatar(p, 'md'), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, `${p.name} · No. ${HN.jersey(p)}`), h('span', { class: 'caption muted' }, `${c.seasons} seasons with you`), h('span', { class: 'caption gold' }, c.line)),
+          done ? h('span', { class: 'dy-tag gold' }, 'RETIRED') : h('button', { class: 'btn btn-primary btn-sm', disabled: left <= 0, onClick: async () => { if (HN.honor(L, c.pid)) { sfx.play('fanfare'); await save(); toast(`No. ${HN.jersey(p)} is retired. ${p.name} joins your Ring of Honor.`); offRetire(); } } }, 'Retire the number'));
+      })));
+  }
   function offRetire() {
     const o = L.off; const t = me();
     const mine = o.retired.filter((r) => r.team === t.i);
@@ -1386,6 +1399,7 @@ export async function render() {
         h('p', { class: 'caption muted' }, 'Retired at 95+ Power.'),
         h('ul', { class: 'dy-list' }, o.inducted.map((pid) => { const p = L.players[pid]; return h('li', {}, pAvatar(p, 'md'), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, p.name), h('span', { class: 'caption muted' }, `${p.series} · ${p.career} seasons`)), h('span', { class: 'dy-num gold' }, String(p.power))); }))) : null,
       h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, `YOUR TEAM${mine.length ? '' : ': NOBODY RETIRED'}`), mine.length ? h('ul', { class: 'dy-list' }, mine.map(row)) : null),
+      ringPanel(),
       notable.length ? h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'AROUND THE LEAGUE'), h('ul', { class: 'dy-list' }, notable.map(row))) : null,
       (o.coaching || []).length ? h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'COACHING CHANGES'),
         h('p', { class: 'caption muted' }, 'AI coaches are judged like you, and they retire too.'),
@@ -2000,10 +2014,82 @@ export async function render() {
     paint();
   }
 
+  // ---------- v0.47.0: Legacy rooms (Ring of Honor, Charts) ----------
+  function ringRoom() {
+    const ti = museum.ringTeam ?? L.user.team;
+    const ring = (L.honors[ti] || []).slice().sort((a, b) => a.season - b.season);
+    const named = Object.entries(L.awardNames || {});
+    const teamsWith = L.teams.map((t, i) => ({ i, n: (L.honors[i] || []).length })).filter((x) => x.n > 0 || x.i === L.user.team);
+    return h('div', { class: 'dy-media-grid' },
+      h('section', { class: 'dy-panel dy-ring' },
+        h('div', { class: 'dy-ring-head' }, crest(team(ti), 56), h('div', {}, h('p', { class: 'label-spaced gold' }, 'RING OF HONOR'), h('h2', { class: 'display-md' }, team(ti).name.toUpperCase()))),
+        h('label', { class: 'dy-field' }, h('span', { class: 'label-spaced' }, 'TEAM'),
+          h('select', { class: 'dy-select', onChange: (e) => { museum.ringTeam = Number(e.target.value); drawMuseum(); } },
+            teamsWith.map((x) => h('option', { value: String(x.i), selected: x.i === ti }, `${team(x.i).name}${x.n ? ` (${x.n})` : ''}${x.i === L.user.team ? ' · yours' : ''}`)))),
+        ring.length ? h('ul', { class: 'dy-ring-list' }, ring.map((x) => h('li', {},
+          h('span', { class: 'dy-ring-num', style: `--c1:${team(ti).c1 || '#8300C7'}` }, String(x.number)),
+          pAvatar(x, 'md'),
+          h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, x.name), h('span', { class: 'caption muted' }, `${x.seasons} seasons · peak Power ${x.peak} · retired season ${x.season}${x.by === 'you' ? ' · honored by you' : ''}`), h('span', { class: 'caption gold' }, x.line)))))
+          : h('p', { class: 'body-text' }, ti === L.user.team ? 'No numbers retired yet. When one of your greats retires, you can honor them in the off-season (up to 2 a year).' : 'No numbers retired yet.')),
+      h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'AWARDS NAMED FOR THE GREATS'),
+        h('p', { class: 'caption muted' }, 'Win the GPT twice, or the same role award twice, and the award can carry your name after you retire. First come, first named.'),
+        named.length ? h('ul', { class: 'dy-list' }, named.map(([k, x]) => h('li', {}, trophy(R.AWARDS[k], 48), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, HN.awardTitle(L, k)), h('span', { class: 'caption muted' }, `Named in season ${x.season}`)))))
+          : h('p', { class: 'caption muted' }, 'No award carries a name yet.')));
+  }
+  function chartsRoom() {
+    const ti = L.user.team;
+    const wins = HN.winsBySeason(L, ti).slice(-12);
+    const maxW = Math.max(R.WEEKS, ...wins.map((x) => x.w));
+    const titles = HN.titlesByTeam(L).slice(0, 10);
+    const maxT = Math.max(1, ...titles.map((x) => x.n));
+    const opts = HN.chartable(L);
+    if (museum.chartPid == null || !opts.some((o) => o.pid === museum.chartPid)) museum.chartPid = opts[0]?.pid ?? null;
+    const cp = museum.chartPid != null ? L.players[museum.chartPid] : null;
+    return h('div', { class: 'dy-media-grid' },
+      h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, `${me().abbr} · WINS BY SEASON`),
+        wins.length ? h('div', { class: 'dy-cols', role: 'img', 'aria-label': `Wins by season: ${wins.map((x) => `season ${x.s} ${x.w}-${x.l}`).join(', ')}` },
+          wins.map((x) => h('div', { class: `dy-col${x.champ ? ' is-champ' : x.playoffs ? ' is-po' : ''}` },
+            h('span', { class: 'dy-col-val' }, String(x.w)),
+            h('span', { class: 'dy-col-bar', style: `height:${Math.max(4, Math.round((x.w / maxW) * 100))}%` }),
+            h('span', { class: 'dy-col-lab' }, `S${x.s}`))))
+          : h('p', { class: 'caption muted' }, 'Finish a season to start the chart.'),
+        h('p', { class: 'caption muted dy-legend' }, h('span', { class: 'dy-key is-champ' }), ' Celestial Grail ', h('span', { class: 'dy-key is-po' }), ' Playoffs ', h('span', { class: 'dy-key' }), ' Missed')),
+      h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'CELESTIAL GRAILS BY TEAM'),
+        titles.length ? h('ul', { class: 'dy-hbars' }, titles.map((x) => h('li', { class: x.team === ti ? 'is-you' : '' }, crest(team(x.team), 24), h('span', { class: 'dy-hbar-name' }, team(x.team).name),
+          h('span', { class: 'dy-hbar' }, h('span', { class: 'dy-hbar-fill', style: `width:${Math.round((x.n / maxT) * 100)}%` })), h('span', { class: 'dy-num gold' }, String(x.n)))))
+          : h('p', { class: 'caption muted' }, 'No titles on record yet.')),
+      h('section', { class: 'dy-panel dy-span2' }, h('h2', { class: 'dy-h' }, 'CAREER POWER'),
+        opts.length ? h('label', { class: 'dy-field' }, h('span', { class: 'label-spaced' }, 'FIGHTER'),
+          h('select', { class: 'dy-select', onChange: (e) => { museum.chartPid = Number(e.target.value); drawMuseum(); } },
+            opts.map((o) => h('option', { value: String(o.pid), selected: o.pid === museum.chartPid }, `${o.name} · ${o.tag}`)))) : null,
+        cp ? powerLine(cp) : h('p', { class: 'caption muted' }, 'Careers are charted from v0.47.0 on: finish a season to see the first points.')));
+  }
+  function powerLine(p) {
+    const pts = (p.powerLog || []).slice();
+    if (!pts.length) return h('p', { class: 'caption muted' }, 'No seasons on record yet.');
+    const W = 640, H = 220, pad = 34;
+    const lo = Math.max(40, Math.min(...pts.map((x) => x.power)) - 5), hi = Math.min(100, Math.max(...pts.map((x) => x.power)) + 3);
+    const X = (i) => pad + (pts.length === 1 ? (W - 2 * pad) / 2 : (i * (W - 2 * pad)) / (pts.length - 1));
+    const Y = (v) => H - pad - ((v - lo) / Math.max(1, hi - lo)) * (H - 2 * pad);
+    const NS = 'http://www.w3.org/2000/svg';
+    const el = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, String(v))); if (text != null) e.textContent = text; return e; };
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'dy-line', role: 'img', 'aria-label': `${p.name}'s Power by season: ${pts.map((x) => `season ${x.s} ${x.power}`).join(', ')}` });
+    for (const v of [lo, Math.round((lo + hi) / 2), hi]) { svg.append(el('line', { x1: pad, x2: W - pad, y1: Y(v), y2: Y(v), class: 'dy-line-grid' })); svg.append(el('text', { x: 4, y: Y(v) + 4, class: 'dy-line-tick' }, String(v))); }
+    svg.append(el('polyline', { points: pts.map((x, i) => `${X(i)},${Y(x.power)}`).join(' '), class: 'dy-line-path' }));
+    pts.forEach((x, i) => {
+      const moved = i > 0 && x.team !== pts[i - 1].team;
+      svg.append(el('circle', { cx: X(i), cy: Y(x.power), r: moved ? 6 : 4.5, class: `dy-line-dot${moved ? ' is-moved' : ''}` }));
+      svg.append(el('text', { x: X(i), y: Y(x.power) - 10, class: 'dy-line-val', 'text-anchor': 'middle' }, String(x.power)));
+      svg.append(el('text', { x: X(i), y: H - 10, class: 'dy-line-tick', 'text-anchor': 'middle' }, `S${x.s}`));
+    });
+    return h('div', { class: 'dy-line-wrap' }, svg, h('p', { class: 'caption muted' }, `${pts.length} season${pts.length === 1 ? '' : 's'} on record. A pink dot means a new team that season.`));
+  }
+
   // ---------- The Museum ----------
-  const museum = { view: 'champions' };
+  const museum = { view: 'champions', ringTeam: null, chartPid: null };
   function drawMuseum() {
-    const views = [['champions', 'CHAMPIONS'], ['awards', 'AWARD WINNERS'], ['rivalries', 'RIVALRY TROPHIES'], ['pantheon', 'GENERATIONAL PANTHEON'], ['records', 'RECORD BOOK']];
+    HN.migrate(L);
+    const views = [['champions', 'CHAMPIONS'], ['awards', 'AWARD WINNERS'], ['rivalries', 'RIVALRY TROPHIES'], ['pantheon', 'GENERATIONAL PANTHEON'], ['honor', 'RING OF HONOR'], ['charts', 'CHARTS'], ['records', 'RECORD BOOK']];
     const rows = L.history;
     const P = (pid) => (pid != null ? L.players[pid] : null);
     let body;
@@ -2022,7 +2108,7 @@ export async function render() {
       body = h('ul', { class: 'dy-museum' }, rows.map((r) => h('li', { class: 'dy-mrow dy-mawards' },
         h('span', { class: 'dy-mseason' }, h('span', { class: 'label-spaced' }, 'SEASON'), h('span', { class: 'stat' }, String(r.season))),
         h('ul', { class: 'dy-mawards-list' }, [['prodigy', r.prodigy], ...R.ROLES.map((x) => [x, r.roleAwards?.[x]]), ['awakening', r.awakening], ['phoenix', r.phoenix]].filter(([, pid]) => pid != null).map(([k, pid]) => {
-          const p = P(pid); return h('li', {}, trophy(R.AWARDS[k], 40), p ? pAvatar(p) : null, h('span', { class: 'dy-list-text' }, h('span', {}, p ? p.name : '—'), h('span', { class: 'caption muted' }, R.AWARDS[k])));
+          const p = P(pid); return h('li', {}, trophy(R.AWARDS[k], 40), p ? pAvatar(p) : null, h('span', { class: 'dy-list-text' }, h('span', {}, p ? p.name : '—'), h('span', { class: 'caption muted' }, HN.awardTitle(L, k))));
         }), h('li', {}, trophy(R.AWARDS.coach, 40), crest(team(r.coachOfYear), 32), h('span', { class: 'dy-list-text' }, h('span', {}, team(r.coachOfYear).coachName), h('span', { class: 'caption muted' }, R.AWARDS.coach)))))));
     } else if (museum.view === 'rivalries') {
       body = h('ul', { class: 'dy-awards-grid dy-mrivals' }, MD.rivalryBook(L).map((r) => h('li', {}, trophy(r.name, 120),
@@ -2035,6 +2121,10 @@ export async function render() {
       body = pan.length ? h('ul', { class: 'dy-pantheon-grid' }, pan.map((x) => h('li', {}, h('div', { class: 'osm-potm-pic' }, pAvatar(x, 'card')),
         h('p', { class: 'heading' }, x.name), h('p', { class: 'caption gold' }, `Power ${x.power}`), h('p', { class: 'caption muted' }, `${x.series} · ${x.seasons} seasons · retired season ${x.season}${x.team != null ? ` · ${team(x.team).abbr}` : ''}`))))
         : h('p', { class: 'body-text' }, 'Nobody yet. Cards who retire at 95+ Power are enshrined here.');
+    } else if (museum.view === 'honor') {
+      body = ringRoom();
+    } else if (museum.view === 'charts') {
+      body = chartsRoom();
     } else {
       const tb = MD.titleBoard(L); const gb = MD.gppBoard(L); const u = L.user;
       const cw = u.career.reduce((n, c) => n + c.w, 0); const cl = u.career.reduce((n, c) => n + c.l, 0);

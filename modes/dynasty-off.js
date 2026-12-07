@@ -278,6 +278,7 @@ export function startOffseason(L) {
   const big = retired.slice().sort((a, b) => b.power - a.power)[0];
   if (big) news(L, { kind: 'RETIRED', team: big.team ?? 0, title: `${big.name} retires after ${big.seasons} seasons`, text: `${retired.length} cards called it a career this off-season.` });
   const coaching = coachCarousel(L);
+  if (R.hooks.afterRetire) R.hooks.afterRetire(L, retired); // v0.47.0: Ring of Honor and award names
   const legacy = LG.checkEnd(L, retired);
   const steps = legacy ? ['retire', 'legacy', ...OFF_STEPS.slice(1)] : OFF_STEPS.slice();
   if (legacy) news(L, { kind: 'END OF AN ERA', team: L.players[L.lastLegends[0]]?.team ?? L.user.team, title: `${L.players[L.lastLegends[0]]?.name || 'The last legend'} retires. The legends are gone.`, text: 'The last of the original AFL characters has called it a career.' });
@@ -298,6 +299,7 @@ function prune(L) {
   for (const t of L.trades) [...t.aGot, ...t.bGot].forEach((pid) => keep.add(pid));
   Object.keys(L.user?.coached || {}).forEach((pid) => keep.add(Number(pid)));
   (L.lastLegends || []).forEach((pid) => keep.add(pid));
+  Object.values(L.honors || {}).flat().forEach((x) => keep.add(x.pid));
   for (const p of Object.values(L.players)) {
     if (p.retired && p.retiredSeason < L.season && !keep.has(p.pid)) delete L.players[p.pid];
   }

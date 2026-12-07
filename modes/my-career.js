@@ -21,6 +21,7 @@ import './dynasty-chamber.js';
 import './dynasty-weekly.js';
 import './dynasty-media.js';
 import './dynasty-rivalry.js';
+import './dynasty-honors.js';
 import * as C from './career-rules.js';
 import * as CP from './career-phone.js';
 import { createPhone } from '../core/phone-ui.js';

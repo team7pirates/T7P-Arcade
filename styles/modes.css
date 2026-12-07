@@ -2159,3 +2159,34 @@ body:has(.ph-open:not([hidden])) .dy-wrap, body:has(.ph-open:not([hidden])) .ff-
 .dy-style-reveal.is-loss { border-color: var(--danger, #FF5C7A); }
 .dy-style-reveal.is-loss .dy-swap-title { color: var(--danger, #FF5C7A); }
 .dy-style-reveal { border-color: var(--border, #2E2440); }
+
+/* ---------- v0.47.0: Legacy rooms (Ring of Honor, Charts) ---------- */
+.dy-ring-head { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+.dy-ring-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.dy-ring-list li { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2); border-radius: var(--radius-md); background: var(--surface-raised); }
+.dy-ring-num { --c1: #8300C7; flex: none; width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; background: var(--c1); color: #fff; font-family: var(--font-display, Poppins, sans-serif); font-weight: 900; font-size: 22px; box-shadow: 0 0 0 3px var(--brand-gold); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.dy-span2 { grid-column: 1 / -1; }
+.dy-cols { display: flex; align-items: flex-end; gap: 6px; height: 180px; padding-top: 18px; }
+.dy-col { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
+.dy-col-bar { width: 100%; max-width: 36px; border-radius: 6px 6px 2px 2px; background: #4A3868; }
+.dy-col.is-po .dy-col-bar { background: var(--brand-pink, #F88CB7); }
+.dy-col.is-champ .dy-col-bar { background: var(--brand-gold, #F0C075); box-shadow: 0 0 12px rgba(240,192,117,.5); }
+.dy-col-val { font-size: 12px; font-weight: 700; }
+.dy-col-lab { font-size: 11px; color: var(--ink-muted, #B8ABC8); }
+.dy-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dy-key { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: #4A3868; }
+.dy-key.is-po { background: var(--brand-pink, #F88CB7); } .dy-key.is-champ { background: var(--brand-gold, #F0C075); }
+.dy-hbars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dy-hbars li { display: grid; grid-template-columns: 24px minmax(90px, 160px) 1fr 28px; align-items: center; gap: var(--space-2); }
+.dy-hbars li.is-you .dy-hbar-name { color: var(--brand-gold); font-weight: 700; }
+.dy-hbar-name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dy-hbar { height: 12px; border-radius: 6px; background: var(--surface-raised); overflow: hidden; }
+.dy-hbar-fill { display: block; height: 100%; background: linear-gradient(90deg, #B8872E, #F0C075); }
+.dy-line-wrap { margin-top: var(--space-3); }
+.dy-line { width: 100%; height: auto; max-height: 280px; }
+.dy-line-grid { stroke: #2E2440; stroke-width: 1; }
+.dy-line-path { fill: none; stroke: var(--brand-gold, #F0C075); stroke-width: 3; stroke-linejoin: round; }
+.dy-line-dot { fill: #16101E; stroke: var(--brand-gold, #F0C075); stroke-width: 2.5; }
+.dy-line-dot.is-moved { stroke: var(--brand-pink, #F88CB7); }
+.dy-line-val { fill: #F5EFFA; font-size: 12px; font-weight: 700; }
+.dy-line-tick { fill: #B8ABC8; font-size: 11px; }
