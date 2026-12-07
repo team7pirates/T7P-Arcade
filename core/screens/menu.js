@@ -51,6 +51,7 @@ export function renderMenu() {
     ),
 
     h('div', { class: 'menu-iconbar', role: 'toolbar', 'aria-label': 'More' },
+      extra('Cards', '🃏', () => go('binder')),
       extra('Records', '🏆', openRecords),
       extra('Fight Lab', '⚔️', () => go('fight-lab')),
       extra('Changelog', '📜', () => go('changelog')),

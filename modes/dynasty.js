@@ -32,6 +32,8 @@ import * as ID from './dynasty-identity.js';
 import * as IDU from './dynasty-identity-ui.js';
 import * as CAL from './dynasty-calendar.js';
 import * as CALU from './dynasty-calendar-ui.js';
+import * as CD from './cards-drop.js';
+import * as CV from '../core/card-view.js';
 
 const help = howToPlay('dynasty', 'Dynasty', [
   'You are the new head coach of an Anime Fighting League team. Pick any team that missed last season\'s playoffs.',
@@ -53,6 +55,7 @@ const help = howToPlay('dynasty', 'Dynasty', [
   'Museum: every champion, award winner, rivalry trophy and Pantheon member. Your office wall and trophy shelf live on the Coach tab.',
   'The end of an era: when the last original character retires (around season 10), your dynasty is complete. It goes into the Hall of Coaches, and the save carries on into the New Era with made-up characters only.',
   'Your legacy carries into new saves: you can take any job, free agents like you more, and with 2+ Grails you get an extra season before the hot seat.',
+  'Trading cards: award winners get cards and you earn a pack every season (two with a title). Open the binder from the Front Office or awards night; selling an extra copy unlocks +1 Time Chamber slot for that season (one sale a season counts).',
 ]);
 
 const slotKey = (n) => `dynasty:slot${n}`;
@@ -754,6 +757,7 @@ export async function render() {
 
   // On load: recap of last week, then the preview, then the hub.
   function enterDynasty() {
+    if (!L.cardSrc) L.cardSrc = `dy:${slot}:${L.seed}`; // v0.52.0: trading cards from this save
     DP.ensure(L); phone.show(true); phone.refresh();
     profile.update({ dynastySlot: slot });
     const toHub = () => { tab = 'league'; drawHub(); };
@@ -941,7 +945,11 @@ export async function render() {
           h('span', { class: 'caption muted' }, `${ID.cityOf(t)} · ${R.DIVISIONS[t.div]} Division${(t.eras || []).length ? ` · here since season ${t.since}` : ''}`),
           h('span', { class: 'caption gold' }, `Fan base ${ID.fansLabel(t.fans || 0)}`))),
         h('p', { class: 'caption muted' }, 'Change your name, colors or crest any time. Relocating to a new city happens in the off-season, on the Team Moves step.'),
-        h('button', { class: 'btn btn-secondary', onClick: () => IDU.openIdentity({ L, ti: t.i, save, after: () => drawHub() }) }, '🎨 Team Identity'))];
+        h('button', { class: 'btn btn-secondary', onClick: () => IDU.openIdentity({ L, ti: t.i, save, after: () => drawHub() }) }, '🎨 Team Identity')),
+      // v0.52.0: trading cards.
+      h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, '🃏 TRADING CARDS'),
+        h('p', { class: 'caption muted' }, `A pack every season, plus award cards. Sell an extra copy for +1 Time Chamber slot this season (one a season).${L.user.cardSlot === slotSeason() ? ' Already unlocked this season.' : ''}`),
+        h('button', { class: 'btn btn-secondary', onClick: () => openCards() }, 'Open the binder'))];
     if (L.phase === 'offseason') {
       parts.unshift(h('section', { class: 'dy-panel' }, h('p', { class: 'label-spaced gold' }, 'THE OFF-SEASON'), offSteps(),
         h('button', { class: 'btn btn-primary btn-wide', onClick: drawOff }, `Continue: ${O.OFF_LABEL[L.off.step]}`)));
@@ -1436,8 +1444,30 @@ export async function render() {
         h('ul', { class: 'dy-list' }, row.breakouts.map(award).filter(Boolean).sort((a, b) => (b.team === L.user.team) - (a.team === L.user.team)).slice(0, 8).map((p) => h('li', { class: p.team === L.user.team ? 'is-you' : '' }, pAvatar(p), h('span', { class: 'dy-list-text' }, h('span', {}, p.name), h('span', { class: 'caption muted' }, `${team(p.team)?.abbr || ''} · ${p.role} · now Power ${p.power}`)))))) : null,
       h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'SPECIALTY AWARDS'),
         h('ul', { class: 'dy-list' }, special,
-          h('li', {}, trophy(R.AWARDS.coach, 64), crest(team(row.coachOfYear), 32), h('span', { class: 'dy-list-text' }, h('span', {}, team(row.coachOfYear).coachName), h('span', { class: 'caption muted' }, `${R.AWARDS.coach} · Coach of the Year, ${team(row.coachOfYear).name}`)))))),
+          h('li', {}, trophy(R.AWARDS.coach, 64), crest(team(row.coachOfYear), 32), h('span', { class: 'dy-list-text' }, h('span', {}, team(row.coachOfYear).coachName), h('span', { class: 'caption muted' }, `${R.AWARDS.coach} · Coach of the Year, ${team(row.coachOfYear).name}`))))),
+      cardsPanel()),
     nextBtn('On to team moves'));
+  }
+
+  // ---------- v0.52.0: trading cards ----------
+  function cardsPanel() {
+    const n = CD.pending(L);
+    return h('section', { class: 'dy-panel tc-panel' }, h('h2', { class: 'dy-h gold' }, '🃏 TRADING CARDS'),
+      h('p', { class: 'caption muted' }, n ? `This season's award winners have cards, and you earned ${(L.cardDrops || []).reduce((k, d) => k + d.packs.length, 0)} pack${(L.cardDrops || []).reduce((k, d) => k + d.packs.length, 0) === 1 ? '' : 's'} (a title earns a second).` : 'Your cards from this season are in your binder.'),
+      h('div', { class: 'btn-row' },
+        n ? h('button', { class: 'btn btn-primary', onClick: async (e) => { e.target.disabled = true; const res = await CD.collect(L); await save(); CV.showCollected(res, { after: () => drawOff() }); } }, 'Collect your cards') : null,
+        h('button', { class: 'btn btn-secondary', onClick: () => openCards() }, 'Open the binder')));
+  }
+  const slotSeason = () => (L.phase === 'offseason' ? L.season + 1 : L.season);
+  async function openCards() {
+    if (CD.pending(L)) { await CD.collect(L); await save(); }
+    CV.openBinder({
+      sellNote: 'Selling a card here unlocks +1 Time Chamber slot for this season (one sale a season counts). Keep your first copy; sell the extras.',
+      canSell: () => (L.user.cardSlot === slotSeason() ? { ok: false, why: 'Training slot already unlocked this season.' } : { ok: true }),
+      sellLabel: () => '+1 Time Chamber slot this season',
+      onSell: async () => { L.user.cardSlot = slotSeason(); await save(); return `Sold. The Time Chamber has an extra slot ${L.phase === 'offseason' ? 'next season' : 'this season'}.`; },
+      onClose: () => { if (L.phase === 'offseason' && L.off) drawOff(); else drawHub(); },
+    });
   }
 
   // ---------- v0.49.0: Team moves (relocation, rebrand, realignment, settings) ----------

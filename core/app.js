@@ -18,6 +18,7 @@ import { renderChangelog } from './screens/changelog.js';
 import { renderFightLab } from './screens/fight-lab.js';
 import { runCleanup } from './cleanup.js';
 import { renderFeedback } from './screens/feedback.js';
+import { renderBinder } from './screens/binder.js';
 import { playtime } from './playtime.js';
 import { startOutbox, status as feedbackStatus, markWelcomed } from './feedback.js';
 import { sheet } from './ui.js';
@@ -29,6 +30,7 @@ registerScreen('about', renderAbout);
 registerScreen('changelog', renderChangelog);
 registerScreen('fight-lab', renderFightLab, { live: true });
 registerScreen('feedback', renderFeedback);
+registerScreen('binder', renderBinder);
 
 // v0.26.0: new players get one welcome that asks them to play for a week,
 // then fill out the questionnaire.

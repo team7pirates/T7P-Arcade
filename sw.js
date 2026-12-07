@@ -5,7 +5,7 @@
 // RELEASING AN UPDATE: bump CACHE_VERSION (and APP_VERSION in core/version.js)
 // to the same number, and add any new files to APP_FILES.
 
-const CACHE_VERSION = '0.51.0';
+const CACHE_VERSION = '0.52.0';
 const APP_CACHE = `t7p-app-${CACHE_VERSION}`;
 const ART_CACHE = 't7p-art'; // portraits, models and music: kept across versions
 
@@ -46,6 +46,8 @@ const APP_FILES = [
   'core/router.js',
   'core/install.js',
   'core/records.js',
+  'core/cards.js',
+  'core/card-view.js',
   'core/grid.js',
   'core/grid-board.js',
   'core/mode-kit.js',
@@ -74,6 +76,7 @@ const APP_FILES = [
   'core/screens/settings.js',
   'core/screens/about.js',
   'core/screens/records.js',
+  'core/screens/binder.js',
   'core/screens/fight-lab.js',
   'core/screens/changelog.js',
   'core/motion-art.js',
@@ -87,6 +90,7 @@ const APP_FILES = [
   'modes/career-rules.js',
   'modes/career-phone.js',
   'modes/career-story.js',
+  'modes/cards-drop.js',
   'modes/career-gear.js',
   'core/face-grid.js',
   'modes/brawl-rules.js',

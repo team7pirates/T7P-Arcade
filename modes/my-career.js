@@ -30,6 +30,9 @@ import { say, lenzPost } from '../core/phone-core.js';
 import * as C from './career-rules.js';
 import * as CP from './career-phone.js';
 import * as ST from './career-story.js';
+import * as CD from './cards-drop.js';
+import * as CV from '../core/card-view.js';
+import * as CARDS from '../core/cards.js';
 import { createPhone } from '../core/phone-ui.js';
 import { originalsGrid, faceTabs } from '../core/face-grid.js';
 import { panelClip, burst } from '../core/motion-art.js';
@@ -62,6 +65,7 @@ const help = howToPlay('my-career', 'My Career', [
   'Story scenes: once or twice a season something happens (a rival, a veteran, a sponsor, your contract year, an injury scare). You pick how to handle it. Effects are small, and no answer is always right.',
   'Press conferences: the week before each magazine issue, you answer two questions. How they landed shows only when the issue drops.',
   'The T7P Family: sign T7C, Pirate Cellular, T7P Productions and Team7Pirates across any of your careers. Progress is saved even if you delete a career.',
+  'Trading cards: your fighter gets a card every season, and every season brings a pack. Sell extra copies (CAREER tab) for a little cash. Replace or delete a career and that fighter\'s cards stay as keepsakes.',
   'Retirement: from season 7 you can retire after any season; after season 14 you have to. Your career is scored for the Hall of Fame, and every retired career is kept in the Hall.',
 ]);
 
@@ -198,6 +202,18 @@ export async function render() {
     if (!lines.length) return null;
     return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, '📖 STORYLINES'), h('ul', { class: 'dy-cal-soon-list' }, lines.map((x) => h('li', {}, x))));
   }
+  // v0.52.0: the binder. A sale here pays cash (small, so playing well beats selling cards).
+  const cardCash = (c) => Math.round(CARDS.value(c) * 0.2 * R.capScale() * 10) / 10;
+  async function openCards() {
+    if (CD.pending(L)) { await CD.collect(L); await save(); }
+    CV.openBinder({
+      sellNote: 'Selling a card here pays cash into your career earnings. Keep your first copy; sell the extras.',
+      canSell: () => ({ ok: true }),
+      sellLabel: (c) => `+${cardCash(c)} cash`,
+      onSell: async (c) => { const v = cardCash(c); L.career.earnings = Math.round(((L.career.earnings || 0) + v) * 10) / 10; await save(); return `Sold for ${v}.`; },
+      onClose: () => draw(),
+    });
+  }
   function agentPanel() {
     const a = CP.agentOf(L); const deals = L.career.deals || [];
     const fam = h('div', { class: 'mc-family' }, h('p', { class: 'caption muted' }, 'Loading…'));
@@ -214,10 +230,12 @@ export async function render() {
       h('p', { class: 'label-spaced' }, `SPONSORS · ${deals.length}/${CP.MAX_DEALS}`),
       deals.length ? h('ul', { class: 'dy-list' }, deals.map((d) => h('li', {}, h('span', { class: 'dy-list-text' }, h('span', {}, `${d.name}${d.family ? ' 🏴‍☠️' : ''}`), h('span', { class: 'caption muted' }, `${d.what} · ${d.per} a season · Hype ${d.bar}+ · ${d.left} left`)))))
         : h('p', { class: 'caption muted' }, `No deals yet. Big nights bring calls. ${a.id === 'sammy' ? 'Sammy books Level 1 and 2 brands.' : a.id === 'hale' ? 'Hale books every level, including the Level 4 giants.' : 'Nia books Levels 1 to 3.'}`),
-      fam);
+      fam,
+      h('button', { class: 'btn btn-secondary', onClick: () => openCards() }, '🃏 Trading cards'));
   }
 
   function draw() {
+    if (L && !L.cardSrc && slot) L.cardSrc = `mc:${slot}:${L.seed}`; // v0.52.0
     phone.show(live());
     if (live() && L.phase === 'season' && L.career.phonedSeason !== L.season) { L.career.phonedSeason = L.season; CP.seasonStart(L); save(); }
     if (live() && (L.phase === 'season' || L.phase === 'playoffs') && L.career.trust != null) {
@@ -249,7 +267,9 @@ export async function render() {
           h('button', { class: 'btn btn-primary btn-sm', onClick: async () => { slot = n; await profile.update({ careerSlot: n }); L = O.renameSecrets(x); if (L) { AR.migrate(L); ID.migrate(L, true); } L ? draw() : drawCreate(); } }, p ? 'Continue' : 'New career'),
           p ? h('button', { class: 'btn btn-secondary btn-sm', onClick: async () => {
             if (!(await confirmSheet({ title: 'DELETE THIS CAREER?', message: `${p.name}'s career is gone for good.`, confirmLabel: 'Delete', danger: true }))) return;
-            await store.remove(C.slotKey(n)); if (n === slot) L = null; drawFiles();
+            await store.remove(C.slotKey(n)); if (n === slot) L = null;
+            { const b = await CARDS.load(); if (CARDS.keepsake(b, `mc:${n}:`)) await CARDS.save(b); } // v0.52.0: keepsakes
+            drawFiles();
           } }, 'Delete') : null)));
     }
     fill(root, header('Draft · Grind · Legacy'), h('div', { class: 'dy-content' },
@@ -307,6 +327,8 @@ export async function render() {
             e.target.disabled = true; e.target.textContent = 'Setting up the league…';
             await new Promise((r) => setTimeout(r, 30));
             L = C.newCareer(characters.list, { name, faceId: cr.faceId, role: cr.role, second: cr.second, agent: cr.agent, background: cr.path === 'import' ? null : cr.path, import: f ? { build: f.build, bestFloor: f.best } : null }, Date.now());
+            L.cardSrc = `mc:${slot}:${L.seed}`;
+            { const b = await CARDS.load(); if (CARDS.keepsake(b, `mc:${slot}:`, L.cardSrc)) await CARDS.save(b); } // the old fighter's cards become keepsakes
             await save(); sfx.play('correct'); draw();
           } }, 'Enter the draft'))));
     };
@@ -682,12 +704,25 @@ export async function render() {
         h('p', { class: 'body-text' }, `Salary ${s.pay.salary} + sponsors ${Math.round(s.pay.deals * 10) / 10}. Career earnings: ${(L.career.earnings || 0).toFixed(1)}.`),
         s.pay.dropped.length ? h('p', { class: 'caption loss' }, `Dropped by ${s.pay.dropped.join(', ')} (Hype under their bar).`) : null,
         s.pay.goal ? h('p', { class: `caption ${s.pay.goal.met ? 'win' : 'loss'}` }, `🦈 Hale's goal (${CP.goalText(s.pay.goal.kind, s.pay.goal).replace(/\.$/, '')}): ${s.pay.goal.met ? 'hit. Offers go up.' : s.pay.goal.dropped ? 'missed again. He dropped you; Nia Vance is your agent now.' : 'missed. Offers go down.'}`) : null) : null,
+      h('section', { class: 'dy-panel tc-panel' }, h('h2', { class: 'dy-h gold' }, '🃏 TRADING CARDS'),
+        h('p', { class: 'caption muted' }, CD.pending(L) ? 'Your season card is ready, plus a pack.' : 'This season\'s cards are in your binder.'),
+        h('div', { class: 'btn-row' },
+          CD.pending(L) ? h('button', { class: 'btn btn-primary', onClick: async (e) => { e.target.disabled = true; const res = await CD.collect(L); await save(); CV.showCollected(res, { after: () => draw() }); } }, 'Collect your cards') : null,
+          h('button', { class: 'btn btn-secondary', onClick: () => openCards() }, 'Open the binder'))),
       (s.story || []).length ? h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, '📖 STORYLINES'), h('ul', { class: 'mc-awards' }, s.story.map((x) => h('li', { class: 'body-text' }, x)))) : null,
       CP.canRetire(L) ? h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, CP.mustRetire(L) ? 'TIME TO HANG THEM UP' : 'RETIREMENT'),
         h('p', { class: 'body-text' }, CP.mustRetire(L) ? `Season ${p.career}. Your body is done. It's time.` : `Season ${p.career}. You can keep going (cards start to decline after season 5) or walk away now. Hall of Fame score so far: ${CP.hofScore(L)} (the line is ${CP.HOF_LINE}).`),
         h('button', { class: `btn ${CP.mustRetire(L) ? 'btn-primary' : 'btn-secondary'} btn-wide`, onClick: async () => {
           if (!CP.mustRetire(L) && !(await confirmSheet({ title: 'RETIRE?', message: `${p.name}'s career ends here. This can't be undone.`, confirmLabel: 'Retire' }))) return;
-          await CP.retire(L); await save(); sfx.play('correct'); draw();
+          const last = (L.career.seasons || [])[0]; const me0 = P();
+          const entry = await CP.retire(L);
+          if (entry.hof && L.cardSrc) {
+            const c = CD.snapshot(L, me0, { award: 'hof', banner: 'HALL OF FAME', self: true, agent: CP.agentOf(L).name, line: `Hall of Fame. ${entry.seasons} seasons, ${entry.titles} title${entry.titles === 1 ? '' : 's'}.` });
+            if (last) { const t = L.teams[last.team]; c.team = { name: t.name, abbr: t.abbr, c1: t.c1, c2: t.c2, crest: t.crest, badge: t.badge || null }; }
+            c.id = `${L.cardSrc}|hof`; c.rarity = 'Legendary'; c.rc = false;
+            const b = await CARDS.load(); CARDS.addCards(b, [c]); await CARDS.save(b); toast('Your Hall of Fame card is in your binder.');
+          }
+          await save(); sfx.play('correct'); draw();
         } }, 'Retire')) : null,
       CP.mustRetire(L) ? null : h('section', { class: 'dy-panel' }, h('p', { class: 'body-text' }, p.contract && p.contract.left <= 1 ? `Your contract is up. ${team(s.team).name} will make you an offer, or you can test free agency.` : `Retirements, the draft and free agency run on their own. You're signed through ${p.contract ? `${p.contract.left - 1} more season${p.contract.left - 1 === 1 ? '' : 's'}` : 'next season'}.`),
         h('button', { class: 'btn btn-primary btn-wide', onClick: async (e) => { e.target.disabled = true; e.target.textContent = 'Running the off-season…'; await new Promise((r) => setTimeout(r, 30)); C.beginOffseason(L); L.career.over = null; await save(); tab = 'week'; sfx.play('correct'); draw(); } }, p.contract && p.contract.left <= 1 ? 'Start the off-season (your contract is up)' : `Start season ${p.career + 1}`))));

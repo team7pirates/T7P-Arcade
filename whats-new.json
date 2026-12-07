@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "0.52.0",
+      "date": "2026-12-07",
+      "title": "Trading Cards: Series 1",
+      "items": [
+        "A new binder for the whole arcade. Open it from Cards on the main menu.",
+        "Cards come only from playing. Every Dynasty and My Career season gives you a pack, award winners get their own cards, and your My Career fighter gets a card every season. Winning a Dynasty title earns a second pack.",
+        "Four rarities: Common, Rare (silver foil), Legendary (gold foil and fire) and Mythic. Tap a card to flip it and see that season's stats.",
+        "Rookie cards grow with the player. They turn Rare once the player reaches Power 85, and Legendary with a GPT or a title.",
+        "Sell your extra copies in Dynasty for +1 Time Chamber slot that season (one sale a season counts), or in My Career for a little cash.",
+        "Replace or delete a My Career save and that fighter's cards stay in your binder as keepsakes.",
+        "Sign all four T7P Family sponsors across your careers to earn the T7P Family card. Some cards can only be pulled from packs, and they're very rare."
+      ]
+    },
+    {
       "version": "0.51.0",
       "date": "2026-12-07",
       "title": "My Career: agents, sponsors, stories and press conferences",

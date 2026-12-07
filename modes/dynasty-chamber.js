@@ -32,7 +32,9 @@ export const INJURY = 0.05;
 const r1 = (n) => Math.round(n * 10) / 10;
 const myTeam = (L) => L.teams[L.user.team];
 export const level = (L) => myTeam(L).chamberLvl || 1;
-export const info = (L) => LEVELS[level(L)];
+// v0.52.0: selling a trading card adds one slot for the season.
+export const cardSlot = (L) => (L.user && L.user.cardSlot === L.season ? 1 : 0);
+export const info = (L) => { const x = LEVELS[level(L)]; return { ...x, slots: x.slots + cardSlot(L) }; };
 export const isIn = (L, p) => !!p.chamber && p.chamber.team === p.team && L.user && p.team === L.user.team;
 export const inside = (L) => myTeam(L).roster.map((pid) => L.players[pid]).filter((p) => isIn(L, p));
 export const gained = (L, p) => (p.chamberGain?.season === L.season ? p.chamberGain.n : 0);

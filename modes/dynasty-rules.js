@@ -1019,6 +1019,7 @@ export function endSeason(league) {
   if (hooks.seasonRowRivalry) hooks.seasonRowRivalry(league, row);
   if (hooks.seasonRowHonors) hooks.seasonRowHonors(league, row);
   if (hooks.seasonRowIdentity) hooks.seasonRowIdentity(league, row);
+  if (hooks.seasonRowCards) { try { hooks.seasonRowCards(league, row); } catch (e) { console.error(e); } } // v0.52.0
   if (hooks.seasonRowArena) hooks.seasonRowArena(league, row);
   if (hooks.seasonRow) hooks.seasonRow(league, row);
   if (hooks.seasonRowLegacy) hooks.seasonRowLegacy(league, row);
