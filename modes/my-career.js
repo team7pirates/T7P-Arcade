@@ -29,6 +29,7 @@ import * as CALU from './dynasty-calendar-ui.js';
 import { say, lenzPost } from '../core/phone-core.js';
 import * as C from './career-rules.js';
 import * as CP from './career-phone.js';
+import * as ST from './career-story.js';
 import { createPhone } from '../core/phone-ui.js';
 import { originalsGrid, faceTabs } from '../core/face-grid.js';
 import { panelClip, burst } from '../core/motion-art.js';
@@ -57,6 +58,10 @@ const help = howToPlay('my-career', 'My Career', [
   'Trade requests: once a season, before the Week 8 deadline. Pick a team that wants you; a no costs trust.',
   'Your phone: your coach, your agent and your teammates text you; fans talk about you on Chirp; you post your big nights on Lenz; teammates snap you (snap back for a streak: +1 Aura for your next fight).',
   'Sponsorships: your agent brings brand deals. Up to 3 at once; each pays every season as long as your Hype is at its bar at season\'s end. Bigger brands come with more fame.',
+  'Your agent is your difficulty, picked at the start and kept all career. Sammy George (easy): small deals, no pressure, more coach trust. Nia Vance (medium): normal money and brands. Khalil Hale (hard): big money and the biggest brands, a goal every season, and he walks if you miss two in a row.',
+  'Story scenes: once or twice a season something happens (a rival, a veteran, a sponsor, your contract year, an injury scare). You pick how to handle it. Effects are small, and no answer is always right.',
+  'Press conferences: the week before each magazine issue, you answer two questions. How they landed shows only when the issue drops.',
+  'The T7P Family: sign T7C, Pirate Cellular, T7P Productions and Team7Pirates across any of your careers. Progress is saved even if you delete a career.',
   'Retirement: from season 7 you can retire after any season; after season 14 you have to. Your career is scored for the Hall of Fame, and every retired career is kept in the Hall.',
 ]);
 
@@ -125,10 +130,10 @@ export async function render() {
   function movedScene() {
     const p = C.me(L);
     const m = (L.moves || []).find((x) => x.team === p.team && x.season === L.season - 1 && !x.seenByMe);
-    if (!m) return;
+    if (!m) return false;
     m.seenByMe = true;
     const t = L.teams[m.team]; const ph = CP.phoneOf(L);
-    say(ph, CP.AGENT, `You saw the news? ${m.from} are gone. We're the ${m.to} now, playing in ${m.city}. I already called the front office: your contract moves with the team, same money, same years. New city means new fans to win. Let's give them a show.`);
+    say(ph, CP.agentContact(L), `You saw the news? ${m.from} are gone. We're the ${m.to} now, playing in ${m.city}. I already called the front office: your contract moves with the team, same money, same years. New city means new fans to win. Let's give them a show.`);
     lenzPost(ph, { who: t.abbr.toLowerCase() + '_official', icon: '🏟️', art: R.crestSrc(t), verified: true, caption: `New city. Same fight. Welcome to ${m.city}. 🏟️ #${t.abbr}`, likes: 4200 + Math.round(Math.random() * 3000), when: `Season ${L.season}`, comments: [{ who: 'aflwatcher', text: `Can't believe ${m.fromPlace} lost their team.` }, { who: 'newfan_' + m.city.split(' ')[0].toLowerCase(), text: 'We finally have a team!!' }] });
     save();
     setTimeout(() => sheet({ title: 'YOUR TEAM IS MOVING', content: h('div', { class: 'dy-idb-sheet' },
@@ -138,12 +143,88 @@ export async function render() {
       h('p', { class: 'body-text' }, `Over the off-season the front office packed up and moved to ${m.city} (${m.region}). Home games are at ${t.arena} now. About ${m.kept}% of the old fans are making the trip; everyone else is waiting to see if you're worth cheering for.`),
       h('p', { class: 'caption muted' }, `The team's old history stays in ${m.fromPlace}. Your own stats and trophies come with you. Your agent texted you.${m.altitude ? ' And the new arena sits at altitude: visitors hate it.' : ''}${m.lostAltitude ? ' The altitude stayed on the mountain.' : ''}`),
       h('button', { class: 'btn btn-primary btn-wide', onClick: () => closeSheet() }, `Let's go, ${m.city}`)) }), 200);
+    return true;
+  }
+
+  // ---------- v0.51.0: story scenes, press conferences, the magazine reveal ----------
+  let sceneOpen = false;
+  function whoPic(w) {
+    const c = w.cid != null ? characters.get(w.cid) : null;
+    return c ? avatar(c, characters, 'lg') : h('span', { class: 'mc-scene-icon', 'aria-hidden': 'true' }, w.icon || '💬');
+  }
+  function storyScene() {
+    if (sceneOpen || !live()) return;
+    if (ST.revealDue(L)) { const r = ST.reveal(L); save(); if (r) showReveal(r); return; }
+    const sc = ST.dueScene(L);
+    if (!sc) return;
+    save();
+    sceneOpen = true;
+    const box = h('div', { class: 'mc-scene' });
+    const head = h('div', { class: 'mc-scene-who' }, whoPic(sc.who), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, sc.who.name), h('span', { class: 'caption muted' }, sc.who.role || '')));
+    const done = (text) => { fill(box, head, h('p', { class: 'body-text mc-scene-res' }, text), h('button', { class: 'btn btn-primary btn-wide', onClick: () => { closeSheet(); } }, 'Got it')); drawHubIfOpen(); };
+    if (sc.kind === 'press') {
+      const picks = [];
+      const ask = (k) => fill(box, head, ...sc.lines.map((x) => h('p', { class: 'caption muted' }, x)),
+        h('p', { class: 'label-spaced gold' }, `QUESTION ${k + 1} OF ${sc.questions.length}`),
+        h('p', { class: 'mc-scene-line' }, `"${sc.questions[k].q}"`),
+        h('div', { class: 'mc-scene-opts' }, sc.questions[k].options.map((o) => h('button', { class: 'dy-option', onClick: async () => {
+          picks.push(o.id); sfx.play('pick');
+          if (k + 1 < sc.questions.length) { ask(k + 1); return; }
+          ST.answerPress(L, sc, picks); await save();
+          done('That\'s a wrap. You\'ll see how it played when the magazine drops after this week\'s game.');
+        } }, h('b', {}, o.tone), h('span', { class: 'caption' }, `"${o.label}"`)))));
+      ask(0);
+    } else {
+      fill(box, head, ...sc.lines.map((x) => h('p', { class: 'mc-scene-line' }, x)),
+        h('div', { class: 'mc-scene-opts' }, sc.options.map((o) => h('button', { class: 'dy-option', onClick: async () => {
+          const r = ST.chooseArc(L, sc.id, o.id); sfx.play('pick'); await save(); done(r || 'Okay.');
+        } }, h('b', {}, o.label)))));
+    }
+    setTimeout(() => sheet({ title: sc.title, content: box, onClose: () => { sceneOpen = false; } }), 250);
+  }
+  function showReveal(r) {
+    sceneOpen = true;
+    setTimeout(() => sheet({ title: 'OSM JUST DROPPED', onClose: () => { sceneOpen = false; }, content: h('div', { class: 'mc-scene mc-reveal' },
+      h('p', { class: 'label-spaced gold' }, `OTAKU SPORTS MAGAZINE · AFTER WEEK ${r.week}`),
+      h('h2', { class: 'display-md' }, r.headline),
+      h('blockquote', { class: 'mc-quote' }, `"${r.quote}"`, h('cite', {}, ` · ${r.name}`)),
+      h('ul', { class: 'mc-awards' }, r.effects.map((x) => h('li', { class: 'body-text' }, x))),
+      r.agent ? h('p', { class: 'caption muted' }, `${r.agentName} texted you: "${r.agent}"`) : null,
+      h('button', { class: 'btn btn-primary btn-wide', onClick: () => { closeSheet(); drawHubIfOpen(); } }, 'Back to work')) }), 250);
+  }
+  function drawHubIfOpen() { if (root.isConnected && !L.career.over && !L.career.off) { try { drawHub(); } catch { /* not on the hub */ } } }
+  function storyPanel() {
+    const lines = ST.storyLines(L);
+    if (!lines.length) return null;
+    return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, '📖 STORYLINES'), h('ul', { class: 'dy-cal-soon-list' }, lines.map((x) => h('li', {}, x))));
+  }
+  function agentPanel() {
+    const a = CP.agentOf(L); const deals = L.career.deals || [];
+    const fam = h('div', { class: 'mc-family' }, h('p', { class: 'caption muted' }, 'Loading…'));
+    CP.familyGet().then((f) => {
+      fill(fam, h('p', { class: 'label-spaced gold' }, `THE T7P FAMILY · ${CP.FAMILY.filter((id) => f[id]).length}/4`),
+        h('p', { class: 'caption muted' }, 'Sign all four across any of your careers to earn the T7P Family card. Progress is saved even if you delete a career.'),
+        h('ul', { class: 'mc-family-list' }, CP.FAMILY.map((id) => { const b = CP.brandById(id); return h('li', { class: f[id] ? 'is-on' : '' }, h('span', { 'aria-hidden': 'true' }, f[id] ? '✅' : '⬜'), h('span', { class: 'dy-list-text' }, h('span', {}, b.name), h('span', { class: 'caption muted' }, f[id] ? `Signed by ${f[id].who}` : id === 't7pprod' ? 'Level 4 · Khalil Hale clients only' : id === 'team7pirates' ? 'After Rookie of the Year or a title' : `Level ${b.tier}`))); })),
+        CP.familyDone(f) ? h('p', { class: 'caption gold' }, '🏴‍☠️ Complete. The T7P Family card is yours.') : null);
+    });
+    return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'YOUR AGENT & SPONSORS'),
+      h('div', { class: 'mc-scene-who' }, h('span', { class: 'mc-scene-icon', 'aria-hidden': 'true' }, a.icon), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, `${a.name} · ${a.level}`), h('span', { class: 'caption muted' }, a.who), h('span', { class: 'caption' }, a.line))),
+      L.career.droppedBy ? h('p', { class: 'caption loss' }, `Khalil Hale dropped you after season ${L.career.droppedBy}.`) : null,
+      L.career.hometown != null ? h('p', { class: 'caption muted' }, `🏠 Hometown team: ${team(L.career.hometown).name}. If they call in free agency, it's less money but the fans (and your Aura) love it.`) : null,
+      h('p', { class: 'label-spaced' }, `SPONSORS · ${deals.length}/${CP.MAX_DEALS}`),
+      deals.length ? h('ul', { class: 'dy-list' }, deals.map((d) => h('li', {}, h('span', { class: 'dy-list-text' }, h('span', {}, `${d.name}${d.family ? ' 🏴‍☠️' : ''}`), h('span', { class: 'caption muted' }, `${d.what} · ${d.per} a season · Hype ${d.bar}+ · ${d.left} left`)))))
+        : h('p', { class: 'caption muted' }, `No deals yet. Big nights bring calls. ${a.id === 'sammy' ? 'Sammy books Level 1 and 2 brands.' : a.id === 'hale' ? 'Hale books every level, including the Level 4 giants.' : 'Nia books Levels 1 to 3.'}`),
+      fam);
   }
 
   function draw() {
     phone.show(live());
     if (live() && L.phase === 'season' && L.career.phonedSeason !== L.season) { L.career.phonedSeason = L.season; CP.seasonStart(L); save(); }
-    if (live() && L.phase === 'season') movedScene();
+    if (live() && (L.phase === 'season' || L.phase === 'playoffs') && L.career.trust != null) {
+      if (L.phase === 'season') ST.planSeason(L);
+      const shown = L.phase === 'season' ? movedScene() : false;
+      if (!shown) setTimeout(storyScene, 0);
+    }
     if (L?.career?.retired) return drawRetired();
     if (!L) return drawFiles();
     if (L.career.off?.stage === 'resign') return drawResign();
@@ -181,7 +262,7 @@ export async function render() {
   // ---------- Create ----------
   async function drawCreate() {
     const icon0 = characters.get(profile.value.iconId);
-    const cr = { name: '', faceId: null, role: null, second: null, path: 'balanced', fusion: null };
+    const cr = { name: '', faceId: null, role: null, second: null, path: 'balanced', fusion: null, agent: 'nia' };
     const fusion = [];
     for (let n = 1; n <= 3; n++) {
       const d = await store.get(`fusion:slot${n}`, null);
@@ -212,6 +293,10 @@ export async function render() {
           h('p', { class: 'label-spaced' }, 'SECOND ROLE'),
           h('div', { class: 'ff-cr-chips' }, [null, ...ROLES.filter((r) => r !== cr.role)].map((r) => h('button', { class: `dy-option dy-option-sm${cr.second === r ? ' is-on' : ''}`, onClick: () => { cr.second = r; sfx.play('pick'); go(); } }, r || 'None'))),
           cr.second ? h('p', { class: 'caption muted' }, `Second role perk: ${SECOND_PERKS[cr.second]}.`) : null),
+        h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, `${cr.path === 'import' ? '3' : '4'}. YOUR AGENT`),
+          h('p', { class: 'caption muted' }, 'Your agent is your difficulty. You keep them for this whole career.'),
+          h('div', { class: 'mc-paths' }, Object.values(CP.AGENTS).map((a) => h('button', { class: `dy-option${cr.agent === a.id ? ' is-on' : ''}`, onClick: () => { cr.agent = a.id; sfx.play('pick'); go(); } },
+            h('b', {}, `${a.icon} ${a.name}`), h('span', { class: 'caption gold' }, `${a.level} · ${a.who}`), h('span', { class: 'caption' }, a.line))))),
         h('section', { class: 'dy-panel' },
           h('p', { class: 'body-text' }, `You start at Power ${base.power} with a max of ${base.potential}. Aura ${base.aura} · Clutch ${base.clutch} · Chaos ${base.chaos}.`),
           h('button', { class: 'btn btn-primary btn-wide', onClick: async (e) => {
@@ -221,7 +306,7 @@ export async function render() {
             if (!cr.role) return toast('Pick a main role.');
             e.target.disabled = true; e.target.textContent = 'Setting up the league…';
             await new Promise((r) => setTimeout(r, 30));
-            L = C.newCareer(characters.list, { name, faceId: cr.faceId, role: cr.role, second: cr.second, background: cr.path === 'import' ? null : cr.path, import: f ? { build: f.build, bestFloor: f.best } : null }, Date.now());
+            L = C.newCareer(characters.list, { name, faceId: cr.faceId, role: cr.role, second: cr.second, agent: cr.agent, background: cr.path === 'import' ? null : cr.path, import: f ? { build: f.build, bestFloor: f.best } : null }, Date.now());
             await save(); sfx.play('correct'); draw();
           } }, 'Enter the draft'))));
     };
@@ -368,7 +453,7 @@ export async function render() {
       }
       return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h gold' }, 'THE SEASON IS OVER FOR YOU'),
         h('p', { class: 'body-text' }, L.phase === 'playoffs' && C.myAlive(L) === false && L.playoffs?.seeds.includes(C.myTeam(L).i) ? 'Your playoff run is over.' : L.phase === 'playoffs' ? 'Your team missed the playoffs.' : ''),
-        h('button', { class: 'btn btn-primary btn-wide', onClick: async (e) => { e.target.disabled = true; const sum = C.closeSeason(L); sum.pay = CP.seasonPayday(L); L.career.over = sum; await save(); draw(); } }, 'Awards night'));
+        h('button', { class: 'btn btn-primary btn-wide', onClick: async (e) => { e.target.disabled = true; const sum = C.closeSeason(L); sum.story = ST.seasonEnd(L); sum.pay = CP.seasonPayday(L); L.career.over = sum; await save(); draw(); } }, 'Awards night'));
     }
     const t = C.myTeam(L); const opp = team(g.home === t.i ? g.away : g.home);
     const starts = C.isStarter(L); const p = P();
@@ -383,7 +468,7 @@ export async function render() {
         : starts ? h('p', { class: 'body-text' }, '✅ Coach has you in the lineup. Pick your approach.')
           : h('p', { class: 'body-text' }, `🪑 Coach is starting someone else this week. (Your chance to start: about ${Math.round(C.startChance(L) * 100)}%. Good grades raise it.)`),
       starts && p.injury <= 0 ? h('div', { class: 'mc-approach' }, Object.entries(C.APPROACHES).map(([k, a]) => h('button', { class: `dy-option dy-option-sm${ap === k ? ' is-on' : ''}`, onClick: async () => { L.career.approach = k; await save(); drawHub(); } }, h('b', {}, a.label), h('span', { class: 'caption' }, a.line)))) : null,
-      starts && p.injury <= 0 ? h('button', { class: 'btn btn-primary btn-wide', onClick: () => fight(g) }, 'Fight') : h('button', { class: 'btn btn-primary btn-wide', onClick: async () => { const e = C.simMyWeek(L); if (e) CP.afterGame(L, e); await save(); recap(e, g); } }, 'Sim the week'));
+      starts && p.injury <= 0 ? h('button', { class: 'btn btn-primary btn-wide', onClick: () => fight(g) }, 'Fight') : h('button', { class: 'btn btn-primary btn-wide', onClick: async () => { const e = C.simMyWeek(L); if (e) { CP.afterGame(L, e); const sm = ST.afterGame(L, e); if (sm.length) setTimeout(() => toast(sm.join(' ')), 900); } await save(); recap(e, g); } }, 'Sim the week'));
   }
   function trainPanel() {
     if (!C.canTrain(L)) return h('p', { class: 'dy-boost is-train' }, P().injury > 0 ? '🩹 No training while you\'re hurt.' : '🏋️ You trained this week.');
@@ -469,7 +554,7 @@ export async function render() {
     fill(root, header(`Season ${P().career}`, () => drawFiles()), h('div', { class: 'dy-content' },
       meCard(),
       h('div', { class: 'dy-tabs', role: 'tablist' }, tabs.map(([k, l]) => h('button', { class: `dy-tab${tab === k ? ' is-on' : ''}`, role: 'tab', 'aria-selected': String(tab === k), onClick: () => { tab = k; drawHub(); } }, l))),
-      tab === 'week' ? [potwLine(), trainPanel(), nextPanel(), talkPanel(), tradePanel(), logPanel()] : tab === 'team' ? teamPanel() : tab === 'career' ? careerPanel() : tab === 'calendar' ? [CALU.comingUpPanel(L, C.myTeam(L).i), CALU.calendarView(L, C.myTeam(L).i, { career: true })] : tab === 'locker' ? lockerPanel() : leaguePanel()));
+      tab === 'week' ? [potwLine(), storyPanel(), trainPanel(), nextPanel(), talkPanel(), tradePanel(), logPanel()] : tab === 'team' ? teamPanel() : tab === 'career' ? [agentPanel(), ...careerPanel()] : tab === 'calendar' ? [CALU.comingUpPanel(L, C.myTeam(L).i), CALU.calendarView(L, C.myTeam(L).i, { career: true })] : tab === 'locker' ? lockerPanel() : leaguePanel()));
   }
 
   // ---------- Fight ----------
@@ -493,6 +578,7 @@ export async function render() {
         const r = home ? res : flip(res);
         const e = C.finishGame(L, g, lu, ap, r);
         CP.afterGame(L, e);
+        const sm = ST.afterGame(L, e); if (sm.length) setTimeout(() => toast(sm.join(' ')), 900);
         await save();
         after.hidden = false;
         fill(after, h('button', { class: 'btn btn-primary btn-wide', onClick: () => recap(e, g) }, 'Continue'));
@@ -521,7 +607,8 @@ export async function render() {
   function offerRow(o, onPick, label = 'Sign') {
     const t = team(o.team);
     return h('li', { class: o.former ? 'is-you' : '' }, crest(t, 36),
-      h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, `${t.name}${o.former ? ' (your team)' : ''}`),
+      h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, `${t.name}${o.former ? ' (your team)' : ''}${o.hometown ? ' · 🏠 HOMETOWN' : ''}`),
+        o.hometown ? h('span', { class: 'caption gold' }, 'Less money, but coming home means +3 Aura and +3 Hype.') : null,
         h('span', { class: 'caption' }, `${o.per} a season × ${o.years} = ${Math.round(o.per * o.years * 10) / 10}`),
         h('span', { class: 'caption muted' }, `${R.STAGE_LABEL[o.stage || t.stage]} · last season ${t.lastW ?? t.w}-${t.lastL ?? t.l} · you'd be: ${o.role}`)),
       h('button', { class: 'btn btn-primary btn-sm', onClick: onPick }, label));
@@ -593,7 +680,9 @@ export async function render() {
         lines.length ? h('ul', { class: 'mc-awards' }, lines.map((x) => h('li', { class: 'body-text' }, x))) : h('p', { class: 'body-text' }, 'No hardware this year. Back to work.')),
       s.pay ? h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'PAYDAY'),
         h('p', { class: 'body-text' }, `Salary ${s.pay.salary} + sponsors ${Math.round(s.pay.deals * 10) / 10}. Career earnings: ${(L.career.earnings || 0).toFixed(1)}.`),
-        s.pay.dropped.length ? h('p', { class: 'caption loss' }, `Dropped by ${s.pay.dropped.join(', ')} (Hype under their bar).`) : null) : null,
+        s.pay.dropped.length ? h('p', { class: 'caption loss' }, `Dropped by ${s.pay.dropped.join(', ')} (Hype under their bar).`) : null,
+        s.pay.goal ? h('p', { class: `caption ${s.pay.goal.met ? 'win' : 'loss'}` }, `🦈 Hale's goal (${CP.goalText(s.pay.goal.kind, s.pay.goal).replace(/\.$/, '')}): ${s.pay.goal.met ? 'hit. Offers go up.' : s.pay.goal.dropped ? 'missed again. He dropped you; Nia Vance is your agent now.' : 'missed. Offers go down.'}`) : null) : null,
+      (s.story || []).length ? h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, '📖 STORYLINES'), h('ul', { class: 'mc-awards' }, s.story.map((x) => h('li', { class: 'body-text' }, x)))) : null,
       CP.canRetire(L) ? h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, CP.mustRetire(L) ? 'TIME TO HANG THEM UP' : 'RETIREMENT'),
         h('p', { class: 'body-text' }, CP.mustRetire(L) ? `Season ${p.career}. Your body is done. It's time.` : `Season ${p.career}. You can keep going (cards start to decline after season 5) or walk away now. Hall of Fame score so far: ${CP.hofScore(L)} (the line is ${CP.HOF_LINE}).`),
         h('button', { class: `btn ${CP.mustRetire(L) ? 'btn-primary' : 'btn-secondary'} btn-wide`, onClick: async () => {

@@ -67,7 +67,8 @@ export function newCareer(chars, me, seed = Date.now()) {
   L.draftClass.push(p.pid);
   L.career = {
     pid: p.pid, imported: !!me.import, background: me.import ? 'import' : (me.background || 'balanced'),
-    games: [], trained: null, approach: 'balanced', season0: L.season, log: [], trust: 50,
+    games: [], trained: null, approach: 'balanced', season0: L.season, log: [], trust: (AGENT_RULES[me.agent] || AGENT_RULES.nia).trust,
+    agent: AGENT_RULES[me.agent] ? me.agent : 'nia', hometown: Math.floor(Math.random() * L.teams.length),
   };
   // The off-season before your rookie year, up to draft night.
   O.startOffseason(L);
@@ -139,6 +140,20 @@ export function myGame(L) {
 // Coach trust (0–100, starts at 50) decides how often you get the start when
 // you aren't one of the five best. Good grades and wins earn it.
 export const TRUST_MOVE = { 'A+': 4, A: 3, B: 1, C: 0, D: -3, F: -5 };
+// v0.51.0: your agent (picked at the start, locked for the save). money scales
+// every contract offer; trust is where coach trust starts and settles.
+export const AGENT_RULES = {
+  sammy: { money: 0.85, trust: 62, settle: 66 },
+  nia: { money: 1, trust: 50, settle: 60 },
+  hale: { money: 1.25, trust: 38, settle: 54 },
+};
+export const agentRules = (L) => AGENT_RULES[L.career.agent || 'nia'] || AGENT_RULES.nia;
+// Everything that moves your next contract: the agent, Hale's mood (goals met
+// or missed) and a contract-year bet.
+export function payMult(L) {
+  const cy = L.career.cy && L.career.cy.season >= L.season - 1 ? L.career.cy.mult : 1;
+  return agentRules(L).money * (L.career.haleMult || 1) * cy;
+}
 export const trustOf = (L) => L.career.trust ?? 50;
 // Your chance to start this week (1 if you're already in the coach's five).
 // v0.39.0: a top-7 pick starts every game of his rookie season: the team
@@ -278,6 +293,15 @@ export function cardsFor(L, g, lineups, approach) {
       if (a.aura) c.aura = Math.min(100, (c.aura || 50) + a.aura);
       // v0.41.0: snap streak bonus from your phone.
       if (L.career.boost?.k === trainKey(L) && L.career.boost.aura) c.aura = Math.min(100, (c.aura || 50) + L.career.boost.aura);
+      // v0.51.0: a press conference that landed, or a story game.
+      for (const b of [L.career.pressBoost, L.career.gameBoost]) {
+        if (!b || b.season !== L.season) continue;
+        if (b.opp != null && b.opp !== (g.home === myTeam(L).i ? g.away : g.home)) continue;
+        if (b.until != null && R.gameWeek(L) > b.until) continue;
+        if (b.power) c.powerLevel = Math.max(1, Math.min(99, c.powerLevel + b.power));
+        if (b.aura) c.aura = Math.min(100, (c.aura || 50) + b.aura);
+        if (b.clutch) c.clutch = Math.min(100, (c.clutch || 50) + b.clutch);
+      }
       // v0.44.0: the gear you're wearing.
       const gp = G.perks(L);
       if (gp.power) c.powerLevel = Math.min(99, c.powerLevel + gp.power);
@@ -307,7 +331,7 @@ export function finishGame(L, g, lineups, approach, res = null) {
   const gr = played ? grade(L, g, p.pid) : null;
   if (played) L.career.trust = clamp(trustOf(L) + TRUST_MOVE[gr] + (won ? 1 : 0), 0, 100);
   // Trust slowly settles back toward 60: you have to keep earning it.
-  L.career.trust = Math.round(trustOf(L) + (60 - trustOf(L)) * 0.06);
+  L.career.trust = Math.round(trustOf(L) + (agentRules(L).settle - trustOf(L)) * 0.06);
   const line = g.result.lines[p.pid] || null;
   const opp = g.home === t.i ? g.away : g.home;
   const entry = { season: L.season, week: L.phase === 'playoffs' ? null : L.week, round: L.phase === 'playoffs' ? R.roundLabel(L.playoffs, g) : null, opp, won, score: won ? [Math.max(...g.result.score), Math.min(...g.result.score)] : [Math.min(...g.result.score), Math.max(...g.result.score)], played, approach: played ? approach : null, line, grade: gr, trust: trustOf(L), mvp: g.result.mvp === p.pid };
@@ -453,7 +477,7 @@ export function beginOffseason(L) {
 export function teamOffer(L) {
   const p = me(L); const t = myTeam(L);
   const ask = O.asking(p);
-  const per = r1(Math.min(R.maxDeal(), Math.max(1.2, ask * (0.82 + trustOf(L) / 400))));
+  const per = r1(Math.min(R.maxDeal(), Math.max(1.2, ask * (0.82 + trustOf(L) / 400) * payMult(L))));
   const room = O.capCheck(L, t, per, [p.pid]).ok;
   return { team: t.i, per: room ? per : r1(Math.max(1.2, Math.min(per, O.capRoom(L, t) + R.capHit(p)))), years: Math.min(4, O.wantYears(p)), ask: r1(ask), role: roleOn(L, t) };
 }
@@ -461,7 +485,7 @@ export function acceptResign(L) {
   const p = me(L); const o = L.career.off.offer;
   p.contract = { total: r1(o.per * o.years), years: o.years, left: o.years };
   L.career.log.unshift({ season: L.season, text: `Re-signed with ${myTeam(L).name}: ${o.per} a season for ${o.years}.` });
-  L.career.off = null;
+  L.career.off = null; L.career.cy = null;
   finishOffseason(L);
 }
 // Test free agency: your team lets you go, the draft happens, then offers come in.
@@ -479,7 +503,7 @@ export function marketOffers(L, from, old) {
   for (const t of L.teams) {
     const need = !t.roster.some((pid) => L.players[pid].role === p.role) ? 6 : 0;
     const fit = (t.stage === 'contender' ? (p.power - 80) * 0.4 : t.stage === 'rebuild' ? (p.potential - p.power) * 0.4 + (p.career <= 3 ? 3 : 0) : 0) + need;
-    const per = r1(Math.min(R.maxDeal(), Math.max(1.2, ask * (0.8 + rand() * 0.35 + fit / 60))));
+    const per = r1(Math.min(R.maxDeal(), Math.max(1.2, ask * (0.8 + rand() * 0.35 + fit / 60) * payMult(L))));
     if (!O.capCheck(L, t, per).ok && O.capRoom(L, t) < 1.2) continue;
     const pay = r1(Math.max(1.2, Math.min(per, O.capRoom(L, t))));
     out.push({ team: t.i, per: pay, years: 1 + Math.floor(rand() * 4), role: roleOn(L, t), stage: t.stage, score: pay + fit + rand() * 4, former: t.i === from });
@@ -491,6 +515,12 @@ export function marketOffers(L, from, old) {
     const t = L.teams[from];
     if (O.capRoom(L, t) >= Math.min(old.per, 1.2)) list.push({ team: from, per: r1(Math.min(old.per, Math.max(1.2, O.capRoom(L, t)))), years: old.years, role: roleOn(L, t), stage: t.stage, former: true });
   }
+  // v0.51.0: your hometown team calls: less money, but the fans and your Aura love it.
+  const ht = L.career.hometown;
+  if (ht != null && ht !== from && !list.some((x) => x.team === ht) && O.capRoom(L, L.teams[ht]) >= 1.2) {
+    const t = L.teams[ht]; const base = list[0]?.per || r1(ask * payMult(L));
+    list.push({ team: ht, per: r1(Math.max(1.2, Math.min(O.capRoom(L, t), base * 0.85))), years: 3, role: roleOn(L, t), stage: t.stage, hometown: true });
+  } else { const x = list.find((y) => y.team === ht); if (x) { x.hometown = true; } }
   if (!list.length) {
     const t = L.teams.slice().sort((a, b) => O.capRoom(L, b) - O.capRoom(L, a))[0];
     list.push({ team: t.i, per: 1.2, years: 1, role: roleOn(L, t), stage: t.stage, former: t.i === from });
@@ -501,10 +531,11 @@ export function signWith(L, k) {
   const p = me(L); const o = L.career.off.offers[k]; const t = L.teams[o.team];
   p.team = t.i; t.roster.push(p.pid);
   p.contract = { total: r1(o.per * o.years), years: o.years, left: o.years };
-  if (o.team !== p.formerTeam) { L.career.trust = 50; L.career.talk = null; L.career.promise = null; L.career.lead = null; L.career.focus = null; }
+  if (o.hometown) { p.aura = Math.min(100, p.aura + 3); p.hype = Math.min(100, p.hype + 3); L.career.log.unshift({ season: L.season, text: `Came home to ${t.name}: +3 Aura, +3 Hype.` }); }
+  if (o.team !== p.formerTeam) { L.career.trust = agentRules(L).trust; L.career.talk = null; L.career.promise = null; L.career.lead = null; L.career.focus = null; }
   L.career.log.unshift({ season: L.season, text: `Signed with ${t.name}: ${o.per} a season for ${o.years}.` });
   L.career.moves = [...(L.career.moves || []), { season: L.season, kind: 'signed', team: t.i, per: o.per, years: o.years }];
-  L.career.off = null;
+  L.career.off = null; L.career.cy = null;
   runFreeAgency(L);
   startSeason(L);
 }

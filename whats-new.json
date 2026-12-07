@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.51.0",
+      "date": "2026-12-07",
+      "title": "My Career: agents, sponsors, stories and press conferences",
+      "items": [
+        "Pick your agent when you start a career. Sammy George (easy) means small deals and no pressure. Nia Vance (medium) plays like before. Khalil Hale (hard) brings big money and the biggest brands, but sets a goal every season, and if you miss two in a row he drops you.",
+        "New sponsors: T7C – Team7Cuts, Takoyaki Tide, Pirate Cellular, and two global giants only Khalil Hale can book: T7P Productions and Maison Kurogane. Win Rookie of the Year or a title and Team7Pirates might call.",
+        "The T7P Family: sign T7C, Pirate Cellular, T7P Productions and Team7Pirates across any of your careers. Your progress is saved even if you delete a career, and it's on the CAREER tab.",
+        "Story scenes: once or twice a season, something happens. A rival calls you out, a veteran offers to train you, a sponsor wants a cringe post, your contract year arrives, or you get banged up before a playoff game. You pick how to handle it.",
+        "Press conferences: the week before each magazine, you answer two questions. You won't know how your answers landed until the issue drops.",
+        "Your hometown team might call in free agency: less money, but +3 Aura and +3 Hype if you come home."
+      ]
+    },
+    {
       "version": "0.50.0",
       "date": "2026-12-07",
       "title": "The season Calendar",

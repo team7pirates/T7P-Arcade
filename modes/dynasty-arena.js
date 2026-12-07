@@ -34,7 +34,7 @@ export function rankToughest(L, champion = null, forSeason = L.season + 1) {
 // Saves from before v0.48.0: rank this season from last season's standings.
 export function migrate(L) {
   if (L.toughest && L.toughest.season >= L.season) return L;
-  const last = (L.history || []).at(-1);
+  const last = (L.history || [])[0]; // newest first
   if (!last || !last.standings) return L;
   const list = last.standings.map((s) => {
     const roster = (L.teams[s.i].roster || []).map((pid) => L.players[pid]).filter(Boolean);

@@ -17,7 +17,7 @@ const OFF = [
 // Magazine issues come out after these weeks.
 export const magWeeks = () => Array.from({ length: R.WEEKS }, (_, k) => k + 1).filter((w) => w % R.MAG_EVERY === 0);
 
-function gameCell(L, ti, w) {
+function gameCell(L, ti, w, opts = {}) {
   const g = (L.schedule[w - 1] || []).find((x) => x.home === ti || x.away === ti);
   const cell = { key: `w${w}`, group: 'season', label: `WEEK ${w}`, short: `WK ${w}`, week: w, events: [] };
   const now = L.phase === 'season' && L.week === w;
@@ -33,6 +33,7 @@ function gameCell(L, ti, w) {
     if (edge.altitude && !home) cell.events.push({ icon: '⛰️', kind: 'tough', text: 'Altitude' });
   }
   if (w === R.TRADE_DEADLINE) cell.events.push({ icon: '⏰', kind: 'deal', text: 'Trade deadline' });
+  if (opts.career && w % R.MAG_EVERY === 0) cell.events.push({ icon: '🎤', kind: 'deal', text: 'Press conference' }); // v0.51.0
   if (w % R.MAG_EVERY === 0) cell.events.push({ icon: '📰', kind: 'mag', text: 'Magazine drops' });
   return cell;
 }
@@ -86,7 +87,7 @@ function offCells(L, ti, career) {
 
 // The whole year for team ti.
 export function seasonCalendar(L, ti, { career = false } = {}) {
-  const weeks = Array.from({ length: R.WEEKS }, (_, k) => gameCell(L, ti, k + 1));
+  const weeks = Array.from({ length: R.WEEKS }, (_, k) => gameCell(L, ti, k + 1, { career }));
   return { season: L.season, groups: [
     { id: 'season', label: 'REGULAR SEASON', cells: weeks },
     { id: 'playoffs', label: 'PLAYOFFS', cells: playoffCells(L, ti) },

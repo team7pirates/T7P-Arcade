@@ -2246,3 +2246,19 @@ body:has(.ph-open:not([hidden])) .dy-wrap, body:has(.ph-open:not([hidden])) .ff-
 .dy-cal-ic { width: 24px; text-align: center; }
 .dy-cal-key { text-align: center; }
 @media (max-width: 520px) { .dy-cal-grid { grid-template-columns: repeat(2, 1fr); } .dy-cal-cell { min-height: 100px; } }
+
+/* ---------- v0.51.0: My Career scenes, press, agent ---------- */
+.mc-scene { display: flex; flex-direction: column; gap: 12px; }
+.mc-scene-who { display: flex; align-items: center; gap: 12px; }
+.mc-scene-icon { display: inline-grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; font-size: 30px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); flex: none; }
+.mc-scene-line { font-size: 16px; line-height: 1.5; margin: 0; }
+.mc-scene-opts { display: flex; flex-direction: column; gap: 8px; }
+.mc-scene-opts .dy-option { text-align: left; display: flex; flex-direction: column; gap: 4px; }
+.mc-scene-res { padding: 12px 14px; border-radius: 12px; background: rgba(240,192,117,.08); border: 1px solid rgba(240,192,117,.3); }
+.mc-reveal h2 { margin: 0; letter-spacing: .04em; }
+.mc-quote { margin: 0; padding: 12px 16px; border-left: 4px solid var(--brand-gold, #F0C075); font-size: 18px; font-style: italic; background: rgba(255,255,255,.04); border-radius: 0 12px 12px 0; }
+.mc-quote cite { font-style: normal; font-size: 13px; opacity: .75; }
+.mc-family { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.1); }
+.mc-family-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.mc-family-list li { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.04); }
+.mc-family-list li.is-on { background: rgba(240,192,117,.12); }

@@ -11,6 +11,25 @@ import * as C from './career-rules.js';
 const pick = (arr, rand = Math.random) => arr[Math.floor(rand() * arr.length)];
 const r1 = (x) => Math.round(x * 10) / 10;
 export const AGENT = { key: 'agent', name: 'Nia Vance (agent)', kind: 'agent', icon: '💼' };
+// ---------- Agents (v0.51.0) ----------
+// Picked when a career starts, locked for that save.
+export const AGENTS = {
+  sammy: { id: 'sammy', name: 'Sammy George', level: 'Easy', who: 'The loyal friend', icon: '🤙', dealPay: 0.8, barAdj: -8, maxTier: 2, arcs: 1,
+    line: 'Small contracts and small brands, but no pressure. The team expects less and the coach trusts you sooner. Good for learning the mode.' },
+  nia: { id: 'nia', name: 'Nia Vance', level: 'Medium', who: 'The pro', icon: '💼', dealPay: 1, barAdj: 0, maxTier: 3, arcs: 1.5,
+    line: 'Normal contracts and sponsors, fair goals. Sometimes pushes you to post or perform.' },
+  hale: { id: 'hale', name: 'Khalil Hale', level: 'Hard', who: 'The shark', icon: '🦈', dealPay: 1.35, barAdj: 5, maxTier: 4, arcs: 2,
+    line: 'Big contracts and the biggest brands, but the coach thinks you\'re overpaid until you prove it. He sets a goal every season: miss it and the offers shrink. Miss two in a row and he drops you.' },
+};
+export const agentOf = (L) => AGENTS[L.career?.agent] || AGENTS.nia;
+export const agentContact = (L) => { const a = agentOf(L); return { key: 'agent', name: `${a.name} (agent)`, kind: 'agent', icon: a.icon }; };
+// Each agent's voice.
+const VOICE = {
+  sammy: { hi: 'Yo! Sammy here, your agent and your friend. No pressure from me, ever. Just fight, have fun, and I\'ll handle the boring stuff.', offer: 'Got a little something for you.', drop: 'Ah, man. {brands} pulled out. Your Hype dipped under their bar. No big deal, we\'ll find more.', press: { humble: 'Perfect. Keep it simple, that\'s how you stay out of trouble.', funny: 'Ha! The fans loved that one.', confident: 'Easy there, superstar. Let the fighting do the talking.', fiery: 'Whoa. Maybe dial it back a little next time?' } },
+  nia: { hi: 'Welcome to the league. I\'m Nia, your agent. I handle the money and the brands; you handle the fighting. Text me if you need anything.', offer: '', drop: 'Bad news: {brands} dropped you. Your Hype fell under their bar.', press: { humble: 'Classy. Brands like classy.', funny: 'The clip is everywhere. Not bad.', confident: 'Bold. Now back it up.', fiery: 'Spicy. Let\'s hope it doesn\'t come back on us.' } },
+  hale: { hi: 'Khalil Hale. I don\'t take clients to lose money. I got you the big numbers; now earn them. I\'ll text you your goal every season. Hit it.', offer: 'Listen up, this one\'s real money.', drop: '{brands} walked. Your Hype fell under their bar. That\'s money on the floor. Fix it.', press: { humble: 'Humble doesn\'t sell sneakers. Next time, give them a headline.', funny: 'Cute. I need headlines, not jokes.', confident: 'THAT\'S what I\'m talking about. Keep the cameras on you.', fiery: 'Now we\'re talking. They\'ll be printing your name all week.' } },
+};
+export const voice = (L, k) => (VOICE[agentOf(L).id] || VOICE.nia)[k];
 
 export function phoneOf(L) {
   const c = L.career;
@@ -28,6 +47,9 @@ const line = (L, arr) => fresh(phoneOf(L), arr, Math.random, nowOf(L));
 // walks. Up to 3 at once. Bigger names come when your Hype, awards and fame grow.
 export const BRANDS = [
   { id: 'volt', name: 'Volt Fizz', what: 'energy drink', tier: 1 },
+  { id: 't7c', name: 'T7C – Team7Cuts', what: 'barbershop', tier: 1, family: true },
+  { id: 'takoyaki', name: 'Takoyaki Tide', what: 'food truck', tier: 1 },
+  { id: 'pirate', name: 'Pirate Cellular', what: 'phones', tier: 2, family: true },
   { id: 'ichiban', name: 'Ichiban Ramen', what: 'ramen chain', tier: 1 },
   { id: 'ironclad', name: 'Ironclad Gym', what: 'gym chain', tier: 1 },
   { id: 'ascend', name: 'Ascend', what: 'sneakers', tier: 2 },
@@ -35,7 +57,27 @@ export const BRANDS = [
   { id: 'shinobi', name: 'Shinobi Streetwear', what: 'clothing', tier: 2 },
   { id: 'lumen', name: 'Lumen', what: 'watches', tier: 3 },
   { id: 'apex', name: 'Apex Motors', what: 'cars', tier: 3 },
+  // Level 4: global giants, Khalil Hale clients only.
+  { id: 't7pprod', name: 'T7P Productions', what: 'game studio', tier: 4, family: true, pitch: 'They want you on the cover of their next game, with a movie cameo after that.' },
+  { id: 'kurogane', name: 'Maison Kurogane', what: 'luxury fashion house', tier: 4, pitch: 'Runway shows, a signature line, the works.' },
 ];
+// Special: signs after a big moment (Rookie of the Year or a title), any agent.
+export const SPECIAL = { id: 'team7pirates', name: 'Team7Pirates', what: 'streetwear', tier: 5, family: true, pitch: 'Their own drop, with your name on it.' };
+export const ALL_BRANDS = [...BRANDS, SPECIAL];
+export const brandById = (id) => ALL_BRANDS.find((b) => b.id === id);
+// ---------- The T7P Family (kept across careers) ----------
+export const FAMILY = ['t7c', 'pirate', 't7pprod', 'team7pirates'];
+export const FAMILY_KEY = 'career:t7pFamily';
+export const familyGet = async () => (await store.get(FAMILY_KEY, null)) || {};
+export async function familyMark(id, who) {
+  if (!FAMILY.includes(id)) return null;
+  const f = await familyGet();
+  if (f[id]) return f;
+  f[id] = { who, when: Date.now() };
+  await store.set(FAMILY_KEY, f);
+  return f;
+}
+export const familyDone = (f) => FAMILY.every((id) => f && f[id]);
 export const MAX_DEALS = 3;
 // Your star power: Hype, trophies, followers.
 export function fame(L) {
@@ -44,22 +86,29 @@ export function fame(L) {
 }
 export function makeOffer(L, rand = Math.random) {
   const c = L.career; const f = fame(L);
-  const tier = f >= 95 ? 3 : f >= 70 ? 2 : 1;
+  const ag = agentOf(L);
+  const tier = Math.min(ag.maxTier, f >= 110 ? 4 : f >= 95 ? 3 : f >= 70 ? 2 : 1);
   const taken = new Set(c.deals.map((d) => d.id));
   const pool = BRANDS.filter((b) => b.tier <= tier && !taken.has(b.id) && c.offerId !== b.id);
   if (!pool.length || c.deals.length >= MAX_DEALS) return null;
   const b = pick(pool.filter((x) => x.tier === Math.max(...pool.map((y) => y.tier))), rand);
-  const per = r1((b.tier === 3 ? 6 : b.tier === 2 ? 3 : 1.2) * R.capScale() * (0.85 + rand() * 0.3));
-  const years = 1 + Math.floor(rand() * 3);
-  const bar = Math.max(40, Math.min(75, Math.round(C.me(L).hype - 5 + b.tier * 2)));
-  return { id: b.id, name: b.name, what: b.what, tier: b.tier, per, years, bar };
+  return dealFor(L, b, rand);
 }
-function offerText(o) { return `${o.name} (${o.what}) want you as the face of their next campaign: ${o.per} a season for ${o.years} season${o.years > 1 ? 's' : ''}. They need your Hype at ${o.bar}+ at the end of each season.`; }
-export function sendOffer(L, why = '') {
-  const o = makeOffer(L); if (!o) return null;
+const TIER_PAY = { 1: 1.2, 2: 3, 3: 6, 4: 9, 5: 4 };
+export function dealFor(L, b, rand = Math.random) {
+  const ag = agentOf(L);
+  const per = r1(TIER_PAY[b.tier] * ag.dealPay * R.capScale() * (0.85 + rand() * 0.3));
+  const years = 1 + Math.floor(rand() * 3);
+  const bar = Math.max(35, Math.min(85, Math.round(C.me(L).hype - 5 + Math.min(4, b.tier) * 2 + ag.barAdj)));
+  return { id: b.id, name: b.name, what: b.what, tier: b.tier, per, years, bar, family: !!b.family, pitch: b.pitch || '' };
+}
+function offerText(o) { return `${o.name} (${o.what}) want you as the face of their next campaign${o.pitch ? `. ${o.pitch}` : ''}: ${o.per} a season for ${o.years} season${o.years > 1 ? 's' : ''}. They need your Hype at ${o.bar}+ at the end of each season.`; }
+export function sendOffer(L, why = '', forced = null) {
+  const o = forced || makeOffer(L); if (!o) return null;
   const ph = phoneOf(L);
   L.career.offerId = o.id;
-  const th = say(ph, AGENT, `${why ? `${why} ` : ''}${offerText(o)}`);
+  const intro = [why, voice(L, 'offer')].filter(Boolean).join(' ');
+  const th = say(ph, agentContact(L), `${intro ? `${intro} ` : ''}${offerText(o)}`);
   th.pending = { type: 'deal', season: L.season, offer: o, options: [
     { id: 'yes', tone: 'friendly', text: 'Sign me up.', hint: `+${o.per} a season` },
     { id: 'no', tone: 'focus', text: 'Pass. I\'m focused on fighting.', hint: 'No deal' },
@@ -80,6 +129,7 @@ export function reply(L, key, optionId) {
     const d = { ...pd.offer, left: pd.offer.years, since: L.season };
     L.career.deals.push(d);
     L.career.signed = [...new Set([...(L.career.signed || []), d.id])]; // v0.44.0: gear unlocks remember every sponsor
+    if (d.family) familyMark(d.id, C.me(L).name).catch(() => {}); // v0.51.0: the T7P Family tracker
     back(th, 'Done. Contracts are signed. Look good out there.');
     sys(th, `${d.name}: ${d.per} a season for ${d.years}. Keep Hype ${d.bar}+.`);
     lenzPost(ph, { who: C.me(L).name, cid: C.me(L).cid, photo: pickPhoto(ph, pick(['train', 'off', 'fight'])), caption: `Proud to join the ${d.name} family. 🤝 #ad`, likes: Math.round(ph.followers * 0.08) + 30, when: `Season ${L.season}`, mine: true, verified: fame(L) >= 70 });
@@ -98,7 +148,11 @@ export function seasonPayday(L) {
   c.deals = c.deals.filter((d) => d.left > 0 && !d.dropped);
   c.earnings = r1((c.earnings || 0) + out.salary + out.deals);
   c.dealEarnings = r1((c.dealEarnings || 0) + out.deals);
-  if (out.dropped.length) say(ph, AGENT, `Bad news: ${out.dropped.join(' and ')} dropped you. Your Hype fell under their bar.`);
+  if (out.dropped.length) say(ph, agentContact(L), voice(L, 'drop').replace('{brands}', out.dropped.join(' and ')));
+  out.goal = checkGoal(L);
+  // A big moment: Team7Pirates call (any agent).
+  const s0 = (c.seasons || [])[0];
+  if (s0 && (s0.roy || s0.champion) && !signedBrand(L, SPECIAL.id)) c.specialDue = true;
   return out;
 }
 
@@ -152,10 +206,54 @@ export const auraBoost = (L) => (L.career.boost?.k === C.trainKey(L) ? L.career.
 // New season: the agent checks in.
 export function seasonStart(L) {
   const ph = phoneOf(L);
-  if (!ph.welcomed) { ph.welcomed = true; say(ph, AGENT, `Welcome to the league. I'm Nia, your agent. I handle the money and the brands; you handle the fighting. Text me if you need anything.`); }
+  if (!ph.welcomed) { ph.welcomed = true; say(ph, agentContact(L), voice(L, 'hi')); }
+  setGoal(L);
   const t = C.myTeam(L);
   say(ph, COACH(L), C.me(L).career <= 1 ? `Welcome to ${t.name}. Work hard and you'll play.` : `New season. Same expectations.`);
+  if (L.career.specialDue && L.career.deals.length < MAX_DEALS && !signedBrand(L, SPECIAL.id)) { L.career.specialDue = false; sendOffer(L, 'Big moment, big call.', dealFor(L, SPECIAL)); return; }
   if (L.career.deals.length < MAX_DEALS && fame(L) >= 55) sendOffer(L, 'New season, new money.');
+}
+const signedBrand = (L, id) => (L.career.signed || []).includes(id) || (L.career.deals || []).some((d) => d.id === id);
+
+// ---------- Khalil Hale's season goals (v0.51.0) ----------
+const GOALS = {
+  playoffs: { text: 'Make the playoffs.', met: (L, s) => !!s.playoffs },
+  grades: { text: 'Get at least 4 A grades this season.', met: (L) => (L.career.games || []).filter((g) => g.season === L.season && (g.grade === 'A' || g.grade === 'A+')).length >= 4 },
+  hype: { text: 'Finish the season with Hype {n} or more.', met: (L) => C.me(L).hype >= (L.career.goal?.n || 70) },
+  ko: { text: 'Knock out 5 fighters this season.', met: (L, s) => (s.stats?.ko || 0) >= 5 },
+  potw: { text: 'Win Player of the Week at least once.', met: (L, s) => (s.potw || 0) >= 1 },
+};
+export const goalText = (k, g = null) => (GOALS[k]?.text || '').replace('{n}', String(g?.n || 70));
+function setGoal(L) {
+  if (agentOf(L).id !== 'hale') return;
+  const c = L.career;
+  if (c.goal && c.goal.season === L.season) return;
+  const p = C.me(L); const trust = C.trustOf(L);
+  // Goals fit where you are: a rookie gets a Hype target, a trusted starter gets numbers.
+  const pool = p.career <= 1 ? ['hype'] : trust >= 60 ? ['grades', 'ko', 'potw', 'playoffs'] : trust >= 40 ? ['playoffs', 'hype', 'grades'] : ['hype', 'playoffs'];
+  const k = pool[Math.floor(Math.random() * pool.length)];
+  c.goal = { season: L.season, kind: k, met: null, n: Math.max(55, Math.min(75, Math.round(p.hype + 8))) };
+  say(phoneOf(L), agentContact(L), `Season ${p.career} goal: ${goalText(k, c.goal)} Hit it and the next offers go up. Miss it and they shrink.`);
+}
+function checkGoal(L) {
+  const c = L.career; const g = c.goal;
+  if (!g || g.season !== L.season || g.met != null || agentOf(L).id !== 'hale') return null;
+  const s = (c.seasons || [])[0] || {};
+  s.playoffs = s.playoffs ?? (L.history?.[0]?.field || []).includes(s.team);
+  g.met = !!GOALS[g.kind].met(L, s);
+  const ph = phoneOf(L);
+  if (g.met) {
+    c.haleMult = Math.min(1.3, r1((c.haleMult || 1) + 0.05)); c.haleMiss = 0;
+    say(ph, agentContact(L), `Goal hit: ${goalText(g.kind, g).replace(/\.$/, '')}. That's how you get paid. Offers go up from here.`);
+  } else {
+    c.haleMult = Math.max(0.7, r1((c.haleMult || 1) - 0.1)); c.haleMiss = (c.haleMiss || 0) + 1;
+    if (c.haleMiss >= 2) {
+      c.agent = 'nia'; c.haleMult = 1; c.haleMiss = 0; c.droppedBy = L.season; g.dropped = true;
+      say(ph, { key: 'hale-out', name: 'Khalil Hale', kind: 'agent', icon: '🦈' }, 'Two misses in a row. I don\'t do charity. We\'re done. Good luck out there.');
+      say(ph, agentContact(L), 'Heard Hale cut you loose. His loss. I\'m Nia Vance, and I\'ll take you on: normal money, fair goals, no screaming.');
+    } else say(ph, agentContact(L), `You missed the goal: ${goalText(g.kind, g).replace(/\.$/, '')}. Offers go down. Miss another one and I walk.`);
+  }
+  return g;
 }
 
 // ---------- Retirement and the Hall of Fame ----------
