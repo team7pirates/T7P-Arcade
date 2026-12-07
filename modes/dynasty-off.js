@@ -322,6 +322,7 @@ export function nextStep(L) {
   o.step = list[Math.min(list.length - 1, i + 1)];
   if (o.step === 'draft' && !o.order) setDraftOrder(L);
   if (o.step === 'fa' && !o.fa) openFreeAgency(L);
+  if (o.step === 'ready' && R.hooks.summer) { try { R.hooks.summer(L); } catch (e) { console.error(e); } } // v0.59.0: Summer League (summer-league.js)
   if (o.step === 'moves' && R.hooks.movesWindow) R.hooks.movesWindow(L); // v0.49.0
   if (o.step === 'resign' && R.hooks.tamperWindow) R.hooks.tamperWindow(L);
   return o.step;

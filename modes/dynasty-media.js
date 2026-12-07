@@ -10,6 +10,7 @@
 import * as R from './dynasty-rules.js';
 import * as PR from './dynasty-press.js';
 import './league-feed.js'; // v0.57.0: registers the league feed hooks
+import './summer-league.js'; // v0.59.0: registers Summer League
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const MAX_ISSUES = 12;

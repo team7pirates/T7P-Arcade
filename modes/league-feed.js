@@ -127,7 +127,7 @@ export function weekly(L, games = []) {
 
   // 3. Call-outs before next week's biggest games (rivalries first).
   // Your next game draws talk more than most (that's what makes the feed
-  // feel like it's about you): it goes first and is picked 55% of the time.
+  // feel like it's about you): it goes first and is picked 65% of the time (v0.59.0: was 55%).
   const yt = yourTeam(L); const yf = yourFighter(L);
   const upcoming = nextGames(L).slice().sort((a, b) => R.heatOf(L, b.home, b.away) - R.heatOf(L, a.home, a.away));
   const mineG = upcoming.findIndex((g) => g.home === yt || g.away === yt);
@@ -137,10 +137,10 @@ export function weekly(L, games = []) {
     if (callouts >= 2) break;
     const big = R.isBigRivalry(g.home, g.away, L);
     const yours = g.home === yt || g.away === yt;
-    if (!big && !(yours && rnd() < 0.55) && rnd() > 0.3) continue;
+    if (!big && !(yours && rnd() < 0.65) && rnd() > 0.3) continue;
     let [a, b] = rnd() < 0.5 ? [g.home, g.away] : [g.away, g.home];
     // My Career: the other side calls you out (most of the time you're the target).
-    const youCalled = yours && yf && yf.team != null && rnd() < 0.6;
+    const youCalled = yours && yf && yf.team != null && rnd() < 0.75;
     if (youCalled && a === yf.team) [a, b] = [b, a];
     const caller = loudest(L, a); const target = youCalled ? yf : starOf(L, b);
     if (!caller || !target) continue;

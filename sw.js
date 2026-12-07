@@ -5,7 +5,7 @@
 // RELEASING AN UPDATE: bump CACHE_VERSION (and APP_VERSION in core/version.js)
 // to the same number, and add any new files to APP_FILES.
 
-const CACHE_VERSION = '0.58.0';
+const CACHE_VERSION = '0.59.0';
 const APP_CACHE = `t7p-app-${CACHE_VERSION}`;
 const ART_CACHE = 't7p-art'; // portraits, models and music: kept across versions
 // Art that was replaced under the same file names. Each entry clears that
@@ -111,6 +111,8 @@ const APP_FILES = [
   'modes/dynasty-press.js',
   'modes/league-feed.js',
   'modes/dynasty-loans.js',
+  'modes/summer-league.js',
+  'modes/summer-view.js',
   'modes/dynasty-rivalry.js',
   'modes/dynasty-honors.js',
   'modes/dynasty-arena.js',

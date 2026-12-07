@@ -42,6 +42,8 @@ import * as V from './career-voice.js';
 import * as CC from './career-coach.js';
 import * as LF from './league-feed.js';
 import * as LN from './dynasty-loans.js';
+import * as SL from './summer-league.js';
+import { summerView } from './summer-view.js';
 import { go } from '../core/router.js';
 
 const auraShown = new Set(); // season wrap-ups that already showed the aura burst
@@ -50,7 +52,7 @@ const NAME_MAX = 20;
 const fmt = (n) => Math.round(n).toLocaleString();
 const crestUrl = (t) => R.crestSrc(t);
 const crest = (t, size = 32) => h('img', { class: 'dy-crest', src: crestUrl(t), alt: '', width: size, height: size, style: `width:${size}px;height:${size}px` });
-const TROPHY_ICON = { title: '🏆', gpt: '👑', roy: '🌟', role: '🎖️', allafl: '⭐', awakening: '🔥', phoenix: '🐦‍🔥', breakout: '📈', potw: '🏅' };
+const TROPHY_ICON = { summer: '☀️', title: '🏆', gpt: '👑', roy: '🌟', role: '🎖️', allafl: '⭐', awakening: '🔥', phoenix: '🐦‍🔥', breakout: '📈', potw: '🏅' };
 const ROLE_CLASS = (r) => `role-${(r || '').toLowerCase()}`;
 
 const help = howToPlay('my-career', 'My Career', [
@@ -66,6 +68,7 @@ const help = howToPlay('my-career', 'My Career', [
   'Awards night: Rookie of the Year, the GPT, breakout jumps. Then the off-season runs and your next season starts.',
   'Contracts: when your deal is up, your team makes an offer (better with more coach trust). Take it, or test free agency and pick from the teams that want you.',
   'Trade requests: once a season, before the Week 8 deadline. Pick a team that wants you; a no costs trust.',
+  'Summer League: after free agency, rookies and second-year cards play 3 games, then the top 4 play for The Crucible Cup. You play if you\'re in your first two seasons. Your summer is graded like your weekly games (against what a card of your Power should do). A B-range summer (or the Rising Star MVP) means you start the first 3 weeks and +8 coach trust; a D-range summer costs 5 trust.',
   'Loans: on the bench or in the rotation before the Week 8 deadline? Ask your coach for a loan. A team that would start you takes you for 6 weeks or the rest of the season, and you start every week there. Your team can call you back once (an injury at your role, a 3-game losing streak, or you outgrowing their starter). Beat them in a revenge game for +2 Hype and +3 trust. Every loan ends before the off-season.',
   'Your phone: your coach, your agent and your teammates text you; fans talk about you on Chirp; you post your big nights on Lenz; teammates snap you (snap back for a streak: +1 Aura for your next fight).',
   'Sponsorships: your agent brings brand deals. Up to 3 at once; each pays every season as long as your Hype is at its bar at season\'s end. Bigger brands come with more fame.',
@@ -169,6 +172,7 @@ export async function render() {
     if (sceneOpen || !live()) return;
     if (ST.revealDue(L)) { const r = ST.reveal(L); save(); if (r) showReveal(r); return; }
     if (L.career.loanRecap && !L.career.loanRecap.seen) { showLoanRecap(L.career.loanRecap); return; } // v0.58.0
+    if (L.career.summerRecap && !L.career.summerRecap.seen && L.summer?.season === L.season) { openSummer(true); return; } // v0.59.0
     const sc = ST.dueScene(L);
     if (!sc) return;
     save();
@@ -195,6 +199,24 @@ export async function render() {
         } }, h('b', {}, o.label)))));
     }
     setTimeout(() => sheet({ title: sc.title, content: box, onClose: () => { sceneOpen = false; } }), 250);
+  }
+  // v0.59.0: Summer League. Your summer, then the league's.
+  function openSummer(first = false) {
+    const S = L.summer; if (!S) return;
+    const r = L.career.summerRecap;
+    if (r && first) { r.seen = true; save(); }
+    sceneOpen = true;
+    const you = r ? h('section', { class: `dy-panel${r.star ? ' has-clip' : ''}` }, r.mvp ? panelClip('draft-stage') : null,
+      h('h2', { class: `dy-h ${r.star ? 'gold' : ''}` }, r.mvp ? `YOU'RE THE ${SL.MVP.toUpperCase()}` : r.star ? 'YOU STOOD OUT' : r.bad ? 'A ROUGH SUMMER' : 'YOUR SUMMER'),
+      h('div', { class: 'mc-stats' }, stat('GAMES', r.line.gp), stat('WINS', r.line.w), stat('DAMAGE', fmt(r.line.dmg)), stat('KO', r.line.ko), stat('GRADE', summerLetter(r.grade ?? r.line.grade ?? 1))),
+      coachSays(r.star ? `That's what I wanted to see. You're starting Week 1.` : r.bad ? 'That wasn\'t it. You\'ve got work to do.' : 'Solid summer. Now earn it in the season.'),
+      h('p', { class: 'caption muted' }, r.star ? `You start the first ${C.SUMMER_STARTS} weeks, and coach trust +8.${r.champ ? ` And your team won ${SL.CUP}.` : ''}` : r.bad ? 'Coach trust −5. If you\'re stuck on the bench, a loan is an option.' : r.champ ? `Your team won ${SL.CUP}.` : '')) : null;
+    setTimeout(() => sheet({ title: 'SUMMER LEAGUE', wide: true, onClose: () => { sceneOpen = false; drawHubIfOpen(); }, content: summerView(L, S, { team: C.myTeam(L)?.i ?? null, extra: [you] }) }), 250);
+  }
+  const summerLetter = (x) => (x >= 2.3 ? 'A+' : x >= 1.75 ? 'A' : x >= 1.3 ? 'B' : x >= SL.STAR_GRADE ? 'B−' : x >= 0.9 ? 'C' : x >= SL.BAD_GRADE ? 'C−' : x >= 0.6 ? 'D' : 'F');
+  function summerLine() {
+    if (!L.summer || L.summer.season !== L.season || L.phase !== 'season' || R.gameWeek(L) > C.SUMMER_STARTS + 1) return null;
+    return h('p', { class: `dy-boost${C.summerStarts(L) ? ' gold' : ''}` }, C.summerStarts(L) ? `☀️ Summer standout: you start through Week ${C.SUMMER_STARTS}.` : `☀️ ${L.teams[L.summer.champ].name} won ${SL.CUP}.`, ' ', h('button', { class: 'dy-link', onClick: () => openSummer() }, 'See the results ›'));
   }
   // v0.58.0: back from loan.
   function showLoanRecap(r) {
@@ -725,7 +747,7 @@ export async function render() {
     fill(root, header(`Season ${P().career}`, () => drawFiles()), h('div', { class: 'dy-content' },
       meCard(),
       h('div', { class: 'dy-tabs', role: 'tablist' }, tabs.map(([k, l]) => h('button', { class: `dy-tab${tab === k ? ' is-on' : ''}`, role: 'tab', 'aria-selected': String(tab === k), onClick: () => { tab = k; drawHub(); } }, l))),
-      tab === 'osm' ? osmPanel() : tab === 'week' ? [magBanner(), potwLine(), storyPanel(), loanPanel(), trainPanel(), nextPanel(), talkPanel(), tradePanel(), logPanel()] : tab === 'team' ? teamPanel() : tab === 'career' ? [agentPanel(), ...careerPanel()] : tab === 'calendar' ? [CALU.comingUpPanel(L, C.myTeam(L).i), CALU.calendarView(L, C.myTeam(L).i, { career: true })] : tab === 'locker' ? lockerPanel() : leaguePanel()));
+      tab === 'osm' ? osmPanel() : tab === 'week' ? [magBanner(), summerLine(), potwLine(), storyPanel(), loanPanel(), trainPanel(), nextPanel(), talkPanel(), tradePanel(), logPanel()] : tab === 'team' ? teamPanel() : tab === 'career' ? [agentPanel(), ...careerPanel()] : tab === 'calendar' ? [CALU.comingUpPanel(L, C.myTeam(L).i), CALU.calendarView(L, C.myTeam(L).i, { career: true })] : tab === 'locker' ? lockerPanel() : leaguePanel()));
   }
 
   // ---------- Fight ----------

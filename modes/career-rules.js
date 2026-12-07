@@ -258,7 +258,7 @@ export function coachReact(L, entry, rand = Math.random) {
 export function startsThisWeek(L) {
   const k = trainKey(L);
   if (L.career.startWeek?.k !== k) L.career.startWeek = { k, yes: R.nextRand(L) < startChance(L) };
-  return (L.career.startWeek.yes || !!me(L).loan) && R.available(me(L)); // v0.58.0: on loan, you start every week
+  return (L.career.startWeek.yes || !!me(L).loan || summerStarts(L)) && R.available(me(L)); // v0.58.0: on loan, you start every week; v0.59.0: a summer star starts the first weeks
 }
 export const isStarter = (L) => startsThisWeek(L);
 
@@ -568,6 +568,34 @@ export function finishOffseason(L) {
   startSeason(L);
 }
 export function nextSeason(L) { if (!beginOffseason(L)) return null; return L.career.off.stage; }
+
+// ---------- Summer League (v0.59.0, summer-league.js) ----------
+// A rookie or sophomore with a big summer (a top-10% standout or the Rising
+// Star) starts the first SUMMER_STARTS weeks and gains trust; a summer in the
+// bottom third costs trust. Your team winning The Crucible Cup, or you being
+// the Rising Star, goes in your trophy case.
+export const SUMMER_STARTS = 3;
+export const summerStarts = (L) => L.career?.summerStar === L.season && L.phase === 'season' && R.gameWeek(L) <= SUMMER_STARTS;
+R.hooks.summerDone = (L, S, all) => {
+  if (!L.career) return;
+  const p = me(L); const lines = all || S.lines || [];
+  const k = lines.findIndex((x) => x.pid === p.pid);
+  if (k < 0) { L.career.summerRecap = null; return; }
+  // Judged like a weekly grade (x.grade: damage against your squad's average, with the
+  // same Power handicap, plus KOs): a B-average summer is a big one, D or worse a rough one.
+  const x = lines[k]; const mvp = S.mvp.pid === p.pid;
+  const star = mvp || (x.grade ?? 0) >= R.hooks.summerStarGrade;
+  const bad = !star && (x.grade ?? 1) < R.hooks.summerBadGrade;
+  const champ = S.champ === x.team;
+  if (star) { L.career.summerStar = S.season; L.career.trust = clamp(trustOf(L) + 8, 0, 100); }
+  if (bad) L.career.trust = clamp(trustOf(L) - 5, 0, 100);
+  const season = L.season; L.season = S.season; // trophies and log lines belong to the coming season
+  if (mvp) addTrophy(L, 'Rising Star (Summer League MVP)', 'summer');
+  if (champ) addTrophy(L, 'The Crucible Cup (Summer League)', 'summer');
+  L.season = season;
+  L.career.log.unshift({ season: S.season, week: 0, text: `Summer League: ${x.gp} games, ${x.w}-${x.gp - x.w}, ${Math.round(x.dmg).toLocaleString()} damage, ${x.ko} KO.${mvp ? ' Rising Star!' : star ? ' A standout.' : bad ? ' A rough summer.' : ''}` });
+  L.career.summerRecap = { season: S.season, rank: k + 1, of: lines.length, grade: x.grade, line: x, mvp, star, bad, champ, team: x.team, seen: false };
+};
 
 // ---------- Loans (v0.58.0, dynasty-loans.js) ----------
 // On the bench (or in the rotation) before the Week 8 deadline, ask your coach

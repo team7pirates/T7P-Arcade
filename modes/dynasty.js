@@ -19,6 +19,8 @@ import * as OSM from './osm-reader.js';
 import * as PRESS from './dynasty-press.js';
 import * as CC from './career-coach.js';
 import * as LN from './dynasty-loans.js';
+import * as SL from './summer-league.js';
+import { summerView } from './summer-view.js';
 import { crest, trophy, heatBar, pAvatar, tinted, fmt, ROLE_CLASS } from './afl-view.js';
 import * as LG from './dynasty-legacy.js';
 import * as WK from './dynasty-weekly.js';
@@ -57,6 +59,7 @@ const help = howToPlay('dynasty', 'Dynasty', [
   'Off-season: retirements, awards night, re-sign (one Franchise Tag), up to 2 development upgrades, a two-round draft, then 3 rounds of free agency. Awards night also names a Rookie of the Year (up a dev trait) and breakout jumps for young cards who played most of the season (+3 Power, +5 max).',
   'Whispers (re-sign step): text up to 3 cards on other teams whose contracts ran out. If it works they skip re-signing and lean your way in free agency. If the texts leak it is a scandal: a cap fine, then your draft pick. AI teams tamper with your cards too, and you can report them.',
   'Media: OSM prints an issue every 3 weeks. The cover star and your spotlight player gain Aura. The Fight Night Dojo picks the big games every week.',
+  'Summer League: when free agency closes, every team sends its rookies and second-year cards (plus one unsigned free agent) to 3 games; the top 4 play for The Crucible Cup and the best player is the Rising Star. Every rookie who plays is revealed (💎 Diamond, 💔 Broken diamond or solid), and you can sign an unsigned standout at the minimum. Turn it off on the New Season step if you\'d rather not.',
   'Loans (Front Office): young cards (first 3 seasons) who aren\'t starting can go out on loan for 6 weeks or the rest of the season, from Week 1 to the Week 8 deadline. You keep paying him; the other team must start him. Recall him once if you need him. You can borrow one card too: start him every week, or after 2 benchings he goes home. Loaned cards can\'t be traded or cut, and every loan ends before the off-season.',
   'Press conferences: the week before each issue, face the press on the League page. Two questions, four tones. Your boldest answer becomes OSM\'s quote: confident while winning gives +5 Aura for 3 weeks, fiery gives +2 Power (and heats up a coming rivalry), humble after losses gives +2 Power, funny goes viral (Hype) unless you\'re losing. Say "No comment" and OSM runs its own quote.',
   'Museum: every champion, award winner, rivalry trophy and Pantheon member. Your office wall and trophy shelf live on the Coach tab.',
@@ -1777,11 +1780,38 @@ export async function render() {
       h('p', { class: 'caption muted' }, [faFilter.year ? (faFilter.year === 'rookie' ? 'Rookie' : `Year ${faFilter.year}${faFilter.year === '5' ? '+' : ''}`) : null, faFilter.role].filter(Boolean).join(' ') || 'Everyone'));
   }
 
+  // v0.59.0: Summer League (it ran as free agency closed).
+  function summerPanel() {
+    const S = L.summer; const t = me();
+    if (!SL.isOn(L)) return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, '☀️ SUMMER LEAGUE'), h('p', { class: 'caption muted' }, 'Summer League is off.'),
+      h('button', { class: 'btn btn-secondary btn-sm', onClick: async () => { L.summerOff = false; await save(); toast('Summer League is back on from next off-season.'); offReady(); } }, 'Turn it back on'));
+    if (!S || S.season !== L.season + 1) return null;
+    const row = S.standings.find((x) => x.team === t.i);
+    const mine = S.reveals.filter((x) => x.team === t.i);
+    return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h gold' }, '☀️ SUMMER LEAGUE'),
+      h('p', { class: 'body-text' }, `${team(S.champ).name} won ${SL.CUP}. ${SL.MVP}: ${L.players[S.mvp.pid].name} (${team(S.mvp.team).abbr}). Your summer squad went ${row ? `${row.w}-${row.l}` : '–'}.`),
+      mine.length ? h('p', { class: 'caption' }, `Your rookies, revealed: ${mine.map((x) => `${L.players[x.pid].name} ${x.tag === 'Diamond' ? '💎' : x.tag === 'Broken diamond' ? '💔' : '(solid)'}`).join(', ')}.`) : null,
+      h('div', { class: 'btn-row' },
+        h('button', { class: 'btn btn-primary btn-sm', onClick: () => openSummerSheet() }, 'See the results'),
+        h('button', { class: 'btn btn-secondary btn-sm', onClick: async () => { if (!(await confirmSheet({ title: 'TURN OFF SUMMER LEAGUE?', message: 'From next off-season it won\'t be played. Rookie tags stay hidden until you scout them.', confirmLabel: 'Turn it off' }))) return; L.summerOff = true; await save(); offReady(); } }, 'Skip it in future seasons')));
+  }
+  function openSummerSheet() {
+    const S = L.summer; const t = me();
+    const signable = S.invites.map((pid) => L.players[pid]).filter((p) => p.team == null && !p.retired);
+    const extra = signable.length ? h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'UNSIGNED STANDOUTS'),
+      h('p', { class: 'caption muted' }, `Free agents who played well this summer. Sign one at the minimum (${O.MIN_SALARY}) if you have an open spot (${O.openSpots(L, t)} now).`),
+      h('ul', { class: 'dy-list' }, signable.map((p) => { const x = SL.lineOf(L, p.pid); return h('li', {}, pAvatar(p), h('span', { class: 'dy-list-text' }, h('span', {}, p.name), h('span', { class: 'caption muted' }, `${p.role} · Power ${p.power}${x ? ` · ${x.w}-${x.gp - x.w}, ${x.ko} KO` : ''}`)),
+        h('button', { class: 'btn btn-secondary btn-sm', disabled: O.openSpots(L, t) <= 0 || O.seriesCount(L, t, p.series) >= R.MAX_PER_SERIES, onClick: async () => {
+          O.signMinimum(L, t.i, p.pid, O.MIN_SALARY); sfx.play('correct'); await save(); closeSheet(); toast(`${p.name} signed for the minimum.`); offReady();
+        } }, 'Sign')); }))) : null;
+    sheet({ title: 'SUMMER LEAGUE', wide: true, content: summerView(L, S, { team: t.i, extra: [extra] }) });
+  }
   function offReady() {
     const t = me();
     const ps = players(t).sort((a, b) => b.power - a.power);
     const newbies = ps.filter((p) => p.draftSeason === L.season || (p.contract && p.contract.left === p.contract.years && !p.resignedSeason && p.tagged !== L.season));
     offFrame('NEW SEASON', h('div', { class: 'dy-off-body' },
+      summerPanel(),
       capPanel(t),
       h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, `${t.name.toUpperCase()} FOR SEASON ${L.season + 1}`),
         h('ul', { class: 'dy-list' }, ps.map((p) => pLine(p, h('span', { class: 'dy-num' }, String(p.power)), `${p.role} · ${DEV_LABEL[p.dev]} · cap hit ${R.capHit(p)}${newbies.includes(p) ? ' · NEW' : ''}`)))),

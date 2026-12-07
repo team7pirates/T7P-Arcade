@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "0.59.0",
+      "date": "2026-12-07",
+      "title": "Summer League",
+      "items": [
+        "Summer League: when free agency closes, every team sends its rookies and second-year cards (plus one unsigned free agent) to 3 games. The top 4 play for The Crucible Cup, and the best player is the Rising Star.",
+        "The reveal: every rookie who plays shows what he really is: 💎 Diamond, 💔 Broken diamond, or solid.",
+        "Dynasty: see the results on the New Season step, and sign an unsigned summer standout at the minimum. Don't want it? Turn it off for future seasons.",
+        "My Career: rookies and sophomores play every summer. A big summer (graded like your weekly games) means you start the first 3 weeks and +8 coach trust. A rough one costs 5 trust.",
+        "Win The Crucible Cup or the Rising Star in My Career and it goes in your trophy case.",
+        "Summer games never count toward the season: records, stats, fatigue and injuries stay clean.",
+        "My Career: the league talks about you a little more (about one call-out every 2–3 weeks)."
+      ]
+    },
+    {
       "version": "0.58.0",
       "date": "2026-12-07",
       "title": "Loans",
