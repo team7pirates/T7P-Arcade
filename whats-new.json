@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "0.48.0",
+      "date": "2026-12-07",
+      "title": "Dynasty: Toughest Places to Play",
+      "items": [
+        "Every season the league ranks its 10 toughest places to play, based on last season: home record, playoff wins, a title, and how loud and famous the roster is. The list changes every year.",
+        "Home crowds matter: in the top 10, home cards start with extra special meter. In the top 3, visiting cards also lose 1 Power.",
+        "Sovereign Peak sits at altitude: visitors lose 1 Power there and leave with extra fatigue.",
+        "See the list in the Media tab and in the preseason magazine. Your Game Plan, the next-game line and My Career show the edge before every game."
+      ]
+    },
+    {
       "version": "0.47.0",
       "date": "2026-12-07",
       "title": "Dynasty: Legacy rooms in the Museum",

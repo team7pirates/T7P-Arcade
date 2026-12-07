@@ -365,8 +365,15 @@ export function fightCard(league, p, ctx = {}) {
     id: p.cid, pid: p.pid, name: p.name, powerLevel: Math.min(99, effPower(league, p, ctx) + phoneBoost(league, p, 'power') + boost(league, p, 'power')), mainRole: p.role, secondRole: p.second,
     aura: Math.min(100, p.aura + boost(league, p, 'aura') + phoneBoost(league, p, 'aura')), clutch: Math.min(100, p.clutch + big * 8 + phoneBoost(league, p, 'clutch')), chaos: Math.min(100, p.chaos + boost(league, p, 'chaos') + phoneBoost(league, p, 'chaos')), franchise: p.franchise, portrait: p.portrait,
   };
-  return ctx.style ? applyStyle(card, ctx.style, ctx.counter) : card;
+  if (ctx.crowdMeter) card.startMeter = Math.min(100, (card.startMeter || 0) + ctx.crowdMeter);
+  if (ctx.roadPower) card.powerLevel = Math.max(1, card.powerLevel - ctx.roadPower);
+  const out = ctx.style ? applyStyle(card, ctx.style, ctx.counter) : card;
+  // A head start past ~15 meter flips when specials land (one attack sooner),
+  // which swings fights far more than it looks: crowd + Tempo stay under it.
+  if (out.startMeter) out.startMeter = Math.min(MAX_START_METER, out.startMeter);
+  return out;
 }
+export const MAX_START_METER = 14;
 
 // ---------- v0.46.0: team styles (Dynasty fun tool 2, Game plans) ----------
 // Each team picks a style for every game. Every style trades something away;
@@ -438,7 +445,32 @@ export const styleOf = (league, ti) => (league.user && ti === league.user.team ?
 // The fight-card context for one side of a game: big-game flag, style, counter.
 export function sideCtx(league, game, ti, big) {
   const mine = styleOf(league, ti); const other = styleOf(league, ti === game.home ? game.away : game.home);
-  return { big, style: mine, counter: beatsStyle(mine, other) };
+  const edge = homeEdge(league, game);
+  const home = ti === game.home;
+  return { big, style: mine, counter: beatsStyle(mine, other), crowdMeter: home ? edge.meter : 0, roadPower: home ? 0 : edge.visitorsPower };
+}
+
+// ---------- v0.48.0: arena conditions (Dynasty fun tool 4) ----------
+// The Toughest Places to Play: a top 10 for each season, ranked from how teams
+// did at home (and in the playoffs) the season before. The crowd gives home
+// cards a head start on their special meter; the top 3 also cost visitors 1 Power. One arena sits at
+// altitude: visitors lose 1 Power there and leave with extra fatigue.
+export const ALTITUDE_ARENA = 'Sovereign Peak';
+export const TOUGH_TIERS = [{ upTo: 3, meter: 10, visitors: 1 }, { upTo: 6, meter: 10, visitors: 0 }, { upTo: 10, meter: 6, visitors: 0 }];
+export const ALTITUDE_POWER = 1;
+export const ALTITUDE_FATIGUE = 5;
+export const atAltitude = (league, ti) => league.teams[ti]?.arena === ALTITUDE_ARENA;
+export function toughRank(league, ti) {
+  const tp = league.toughest;
+  if (!tp || tp.season !== league.season) return null;
+  const x = tp.list.find((y) => y.team === ti);
+  return x ? x.rank : null;
+}
+export function homeEdge(league, game) {
+  const rank = toughRank(league, game.home);
+  const tier = rank ? TOUGH_TIERS.find((t) => rank <= t.upTo) : null;
+  const alt = atAltitude(league, game.home);
+  return { rank, meter: tier ? tier.meter : 0, visitorsPower: (tier ? tier.visitors : 0) + (alt ? ALTITUDE_POWER : 0), altitude: alt };
 }
 // A team's recent calls, for the scouting report.
 export function styleBook(league, ti) {
@@ -553,6 +585,7 @@ export function playGame(league, game, lineups, { seed, events: givenEvents, res
       p.stats[won ? 'w' : 'l'] += 1;
       let wear = 16 * (p.role === 'Tank' ? 0.7 : p.role === 'Speedster' ? 1.3 : 1);
       if (u && ti === u.team && u.quiz.style === 'defense') wear *= 0.9;
+      if (ti === game.away && atAltitude(league, game.home)) wear += ALTITUDE_FATIGUE; // v0.48.0: thin air
       p.fatigue = Math.min(100, p.fatigue + wear);
       p.mileage += 1;
       // Hype comes from combat.
@@ -947,6 +980,7 @@ export function endSeason(league) {
   row.coachOfYear = coy.i;
   if (hooks.seasonRowRivalry) hooks.seasonRowRivalry(league, row);
   if (hooks.seasonRowHonors) hooks.seasonRowHonors(league, row);
+  if (hooks.seasonRowArena) hooks.seasonRowArena(league, row);
   if (hooks.seasonRow) hooks.seasonRow(league, row);
   if (hooks.seasonRowLegacy) hooks.seasonRowLegacy(league, row);
   if (hooks.seasonRowPhone) { try { hooks.seasonRowPhone(league, row); } catch { /* the phone never breaks the season */ } }

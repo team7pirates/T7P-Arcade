@@ -22,6 +22,7 @@ import './dynasty-weekly.js';
 import './dynasty-media.js';
 import './dynasty-rivalry.js';
 import './dynasty-honors.js';
+import * as AR from './dynasty-arena.js';
 import * as C from './career-rules.js';
 import * as CP from './career-phone.js';
 import { createPhone } from '../core/phone-ui.js';
@@ -58,7 +59,7 @@ const help = howToPlay('my-career', 'My Career', [
 export async function render() {
   await profile.update({ lastMode: 'my-career' });
   let slot = profile.value.careerSlot || 1;
-  let L = O.renameSecrets(await store.get(C.slotKey(slot), null));
+  let L = O.renameSecrets(await store.get(C.slotKey(slot), null)); if (L) AR.migrate(L);
   const root = h('section', { class: 'screen mode career dynasty' });
   let fightView = null;
   const live = () => !!(L && L.career && !L.career.retired && C.me(L).team != null);
@@ -362,6 +363,7 @@ export async function render() {
     return h('section', { class: 'dy-panel mc-next' },
       h('h2', { class: 'dy-h gold' }, when),
       h('div', { class: 'mc-vs' }, crest(t, 44), h('b', {}, `${t.abbr} ${t.w}-${t.l}`), h('span', { class: 'caption muted' }, g.home === t.i ? 'vs' : '@'), h('b', {}, `${opp.abbr} ${opp.w}-${opp.l}`), crest(opp, 44)),
+      ...AR.arenaNote(L, g.home).map((x) => h('p', { class: 'caption dy-arena-note' }, `${x.startsWith('Altitude') ? '⛰️' : '📣'} ${L.teams[g.home].arena}: ${x}`)),
       R.isBigRivalry(g.home, g.away, L) ? h('p', { class: 'dy-trophy-line' }, R.isRivalry(g.home, g.away, L) ? `RIVALRY · ${R.isRivalry(g.home, g.away, L)[2].toUpperCase()} IS ON THE LINE` : `🔥 RIVALRY WEEK · HEAT ${Math.round(R.heatOf(L, g.home, g.away))}${R.heatOf(L, g.home, g.away) >= R.BLAZING ? ' · BAD BLOOD' : ''}`) : null,
       p.injury > 0 ? h('p', { class: 'body-text' }, 'You\'re hurt. Your team plays without you this week.')
         : starts ? h('p', { class: 'body-text' }, '✅ Coach has you in the lineup. Pick your approach.')

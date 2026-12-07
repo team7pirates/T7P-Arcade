@@ -27,6 +27,7 @@ import { createPhone } from '../core/phone-ui.js';
 import { panelClip, burst } from '../core/motion-art.js';
 import * as RV from './dynasty-rivalry.js';
 import * as HN from './dynasty-honors.js';
+import * as AR from './dynasty-arena.js';
 
 const help = howToPlay('dynasty', 'Dynasty', [
   'You are the new head coach of an Anime Fighting League team. Pick any team that missed last season\'s playoffs.',
@@ -198,7 +199,7 @@ export async function render() {
               s.complete ? h('p', { class: 'caption gold' }, '★ LEGACY COMPLETE · THE NEW ERA') : null,
               h('p', { class: 'caption muted' }, `${s.user.coach} · Season ${s.season} · ${s.phase === 'done' ? 'season complete' : s.phase === 'offseason' ? 'off-season' : s.phase === 'playoffs' ? 'playoffs' : `week ${s.week}`} · ${t.w}-${t.l}`))),
             h('div', { class: 'btn-row' },
-              h('button', { class: 'btn btn-primary', onClick: () => { L = HN.migrate(RV.migrate(LG.migrate(MD.migrate(O.migrate(s))))); slot = n; enterDynasty(); } }, 'Continue'),
+              h('button', { class: 'btn btn-primary', onClick: () => { L = AR.migrate(HN.migrate(RV.migrate(LG.migrate(MD.migrate(O.migrate(s)))))); slot = n; enterDynasty(); } }, 'Continue'),
               h('button', { class: 'btn btn-secondary', onClick: async () => {
                 const ok = await confirmSheet({ title: 'DELETE THIS DYNASTY?', message: `${t.name}, season ${s.season}. This can't be undone.`, confirmLabel: 'Delete', danger: true });
                 if (ok) { await store.remove(slotKey(n)); await store.remove(`dynasty:photos:slot${n}`); toast('Save deleted.'); }
@@ -372,6 +373,7 @@ export async function render() {
         (() => { const heat = R.heatOf(L, g.home, g.away); if (!rv && heat < R.HOT) return heat >= 15 ? h('div', { class: 'dy-heat-row' }, h('span', { class: 'caption muted' }, 'RIVALRY HEAT'), heatBar(heat)) : null;
           return h('div', { class: 'dy-heat-row' }, h('span', { class: 'label-spaced gold' }, rv ? 'RIVALRY HEAT' : '🔥 RIVALRY WEEK'), heatBar(heat, !!rv),
             heat >= R.BLAZING ? h('span', { class: 'caption loss' }, 'Bad blood: winners gain extra Hype, losers lose some.') : !rv ? h('span', { class: 'caption muted' }, 'Big-game stakes: more Hype on the line, and high-Hype cards get +8 Clutch.') : null); })(),
+        (() => { const notes = AR.arenaNote(L, g.home); return notes.length ? h('div', { class: 'dy-arena-notes' }, notes.map((x) => h('p', { class: 'caption dy-arena-note' }, `${x.startsWith('Altitude') ? '⛰️' : '📣'} ${team(g.home).arena}: ${x}`))) : null; })(),
         (() => { const b = MD.boostNow(L); return b ? h('p', { class: `dy-boost is-${b.stat}` }, `OSM QUOTE: +${MD.boostAmount(b.stat)} ${MD.boostLabel(b.stat)} · THROUGH WEEK ${Math.min(b.to, R.WEEKS)}`) : null; })(),
         (() => { const b = DP.boostText(L); return b ? h('p', { class: 'dy-boost is-phone' }, `📱 FROM YOUR PHONE: ${b} · THIS GAME`) : null; })(),
         (() => { const n = !L.user.autoSpend ? R.teamPoints(L, me()) : 0; return n ? h('button', { class: 'dy-boost is-phone dy-sp-alert', onClick: () => { tab = 'roster'; drawHub(); } }, `⬆ ${n} SKILL POINT${n > 1 ? 'S' : ''} TO SPEND · ROSTER ›`) : null; })(),
@@ -1708,6 +1710,7 @@ export async function render() {
                 h('span', { class: `caption ${hold ? 'gold' : 'muted'}` }, hold ? `Held by ${hold.name}` : 'Not played yet')),
               hold ? crest(hold, 32) : null);
           })))),
+      toughPanel(),
       (() => {
         const idx = RV.heatIndex(L, 10); const mine = RV.rivalsOf(L, L.user.team, 3);
         const row = (x) => h('li', { class: (x.a === L.user.team || x.b === L.user.team) ? 'is-you' : '' }, crest(team(x.a), 28), h('span', { class: 'caption muted' }, 'vs'), crest(team(x.b), 28),
@@ -1933,6 +1936,9 @@ export async function render() {
       h('ol', { class: 'osm-power' }, m.power.map((x, i) => h('li', { class: me().i === x.team ? 'is-me' : '' }, h('span', { class: 'osm-rank' }, String(i + 1)), crest(team(x.team), 36),
         h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, team(x.team).name), h('span', { class: 'caption muted' }, `${R.STAGE_LABEL[x.stage]} · coach ${team(x.team).coachName}`)), h('span', { class: 'dy-num' }, String(x.s))))),
       folio(2)));
+    if ((m.toughest || []).length) pages.push(page('', h('p', { class: 'osm-section' }, 'TOUGHEST PLACES TO PLAY'),
+      h('p', { class: 'osm-intro' }, 'Ranked from last season: home record, playoff wins, a title and a loud, famous roster. Bring earplugs.'),
+      toughList(m.toughest), folio('2B')));
     pages.push(page('', h('p', { class: 'osm-section' }, 'OUR PICKS'),
       h('ul', { class: 'osm-awards' }, m.divPicks.map((i) => h('li', {}, trophy(R.DIV_TROPHY[team(i).div], 54), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, team(i).name), h('span', { class: 'caption muted' }, `Wins the ${R.DIVISIONS[team(i).div]} Division`))))),
       h('p', { class: 'osm-section osm-section-sm' }, 'THE ZENITH CLASH PICK'),
@@ -2012,6 +2018,26 @@ export async function render() {
     fill(root, header(m.playoff ? `OSM · SEASON ${m.season} · ${m.issue}` : m.preseason ? `OSM · SEASON ${m.season} PRESEASON` : m.review ? `OSM · SEASON ${m.season} IN REVIEW` : m.legacy ? 'OSM · THE FINAL ISSUE' : `OSM · SEASON ${m.season} · ISSUE ${m.issue}`, close),
       h('div', { class: 'osm-reader' }, book, h('div', { class: 'osm-controls' }, prev, count, next)));
     paint();
+  }
+
+  // ---------- v0.48.0: this season's Toughest Places to Play ----------
+  function toughList(list) {
+    return h('ol', { class: 'osm-power dy-tough' }, list.map((x) => {
+      const t = team(x.team); const tier = R.TOUGH_TIERS.find((y) => x.rank <= y.upTo);
+      const move = x.last == null ? 'NEW' : x.last > x.rank ? `▲${x.last - x.rank}` : x.last < x.rank ? `▼${x.rank - x.last}` : '–';
+      return h('li', { class: L.user && x.team === L.user.team ? 'is-me' : '' }, h('span', { class: 'osm-rank' }, String(x.rank)), crest(t, 34),
+        h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, t.arena), h('span', { class: 'caption muted' }, `${t.name}${x.homeW != null ? ` · ${x.homeW}-${x.homeL} at home last season` : ''}`),
+          h('span', { class: 'caption gold' }, `+${tier.meter} special meter at home${tier.visitors ? ` · visitors −${tier.visitors} Power` : ''}`)),
+        h('span', { class: `dy-num ${move.startsWith('▲') || move === 'NEW' ? 'win' : move.startsWith('▼') ? 'loss' : 'muted'}` }, move));
+    }));
+  }
+  function toughPanel() {
+    const tp = L.toughest?.season === L.season ? L.toughest.list : [];
+    const alt = L.teams.find((t) => t.arena === R.ALTITUDE_ARENA);
+    return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, '📣 TOUGHEST PLACES TO PLAY'),
+      h('p', { class: 'caption muted' }, `This season's top 10, ranked from last season: home record, playoff wins, a title, and how loud and famous the roster is. It changes every year. The crowd gives home cards a head start on their special meter; in the top 3, visitors also lose ${R.TOUGH_TIERS[0].visitors} Power.`),
+      tp.length ? toughList(tp) : h('p', { class: 'caption muted' }, 'The first list comes out after this season.'),
+      alt ? h('p', { class: 'caption dy-arena-note' }, `⛰️ ${alt.arena} (${alt.name}) sits at altitude: visitors lose ${R.ALTITUDE_POWER} Power there and leave with +${R.ALTITUDE_FATIGUE} fatigue.`) : null);
   }
 
   // ---------- v0.47.0: Legacy rooms (Ring of Honor, Charts) ----------
@@ -2509,7 +2535,8 @@ export async function render() {
         h('div', { class: 'dy-plan-vs' },
           h('div', { class: 'dy-plan-side' }, crest(t, 72), h('p', { class: 'dy-slide-team' }, t.name), h('p', { class: 'caption' }, `${t.w}-${t.l}`)),
           h('div', { class: 'dy-plan-mid' }, h('p', { class: 'dy-dojo' }, `GAME PLAN · ${label}`), h('p', { class: 'dy-vs' }, g.home === t.i ? 'VS' : 'AT'),
-            rv ? trophy(rv[2], 72, 'dy-trophy dy-plan-trophy') : null, rv ? h('p', { class: 'dy-trophy-line' }, rv[2].toUpperCase()) : null, h('p', { class: 'caption' }, home.arena)),
+            rv ? trophy(rv[2], 72, 'dy-trophy dy-plan-trophy') : null, rv ? h('p', { class: 'dy-trophy-line' }, rv[2].toUpperCase()) : null, h('p', { class: 'caption' }, home.arena),
+            ...AR.arenaNote(L, g.home).map((x) => h('p', { class: 'caption dy-arena-note' }, `${x.startsWith('Altitude') ? '⛰️' : '📣'} ${x}`))),
           h('div', { class: 'dy-plan-side' }, crest(opp, 72), h('p', { class: 'dy-slide-team' }, opp.name), h('p', { class: 'caption' }, `${opp.w}-${opp.l} · ${opp.coachName}`)))),
       h('div', { class: 'dy-plan-grid' },
         h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'KEYS TO THE GAME'),

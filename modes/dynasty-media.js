@@ -302,6 +302,7 @@ export function makePreseason(L) {
     cover: { pid: star?.pid ?? null, team: fav.i, line: `${fav.name} are the team to beat. Can anyone stop ${star ? star.name : 'them'}?` },
     teasers: [scandal ? `SCANDAL: ${scandal.title}` : null, `Our Zenith Clash pick: ${fav.abbr} vs ${second.abbr}`, gpt[0] != null ? `GPT favorite: ${L.players[gpt[0]].name}` : null, mine ? `${mine.name}: ranked No. ${ranked.indexOf(mine) + 1}` : null].filter(Boolean),
     power, divPicks, clash: [fav.i, second.i], gpt, rookies, moves, coaching,
+    toughest: L.toughest?.season === L.season ? L.toughest.list.slice(0, 10) : [], // v0.48.0
     mine: mine ? { team: mine.i, rank: ranked.indexOf(mine) + 1, stage: mine.stage, security: u.security, expect: u.expect || mine.stage } : null,
     potm: [], race: [], rivals: [], news: [],
   };

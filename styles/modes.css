@@ -2190,3 +2190,8 @@ body:has(.ph-open:not([hidden])) .dy-wrap, body:has(.ph-open:not([hidden])) .ff-
 .dy-line-dot.is-moved { stroke: var(--brand-pink, #F88CB7); }
 .dy-line-val { fill: #F5EFFA; font-size: 12px; font-weight: 700; }
 .dy-line-tick { fill: #B8ABC8; font-size: 11px; }
+
+/* ---------- v0.48.0: arena conditions ---------- */
+.dy-arena-note { margin: 2px 0 0; color: var(--brand-gold, #F0C075); }
+.dy-arena-notes { margin: var(--space-2) 0; }
+.dy-tough .dy-list-text { gap: 2px; }
