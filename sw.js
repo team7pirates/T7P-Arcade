@@ -5,9 +5,13 @@
 // RELEASING AN UPDATE: bump CACHE_VERSION (and APP_VERSION in core/version.js)
 // to the same number, and add any new files to APP_FILES.
 
-const CACHE_VERSION = '0.54.0';
+const CACHE_VERSION = '0.55.0';
 const APP_CACHE = `t7p-app-${CACHE_VERSION}`;
 const ART_CACHE = 't7p-art'; // portraits, models and music: kept across versions
+// Art that was replaced under the same file names. Each entry clears that
+// folder from the saved art once (a marker remembers it), so phones download
+// the new pictures. v0.55.0: Trophies 2.0.
+const ART_REFRESH = [['trophies-2', '/art/afl/trophies/']];
 
 // Songs in the current playlist. Saved songs not on this list are deleted
 // when an update installs (keep it in step with TRACKS in core/music.js).
@@ -100,6 +104,8 @@ const APP_FILES = [
   'modes/dynasty-rules.js',
   'modes/dynasty-off.js',
   'modes/dynasty-media.js',
+  'modes/osm-reader.js',
+  'modes/afl-view.js',
   'modes/dynasty-rivalry.js',
   'modes/dynasty-honors.js',
   'modes/dynasty-arena.js',
@@ -158,9 +164,21 @@ self.addEventListener('activate', (event) => {
       .then((art) => art.keys().then((reqs) => Promise.all(reqs
         .filter((r) => r.url.includes('/music/') && !MUSIC_FILES.some((f) => r.url.endsWith(`/music/${f}`)))
         .map((r) => art.delete(r)))))
+      .then(() => refreshArt())
       .then(() => self.clients.claim()),
   );
 });
+
+async function refreshArt() {
+  const art = await caches.open(ART_CACHE);
+  for (const [id, path] of ART_REFRESH) {
+    const marker = `./__art-refresh/${id}`;
+    if (await art.match(marker)) continue;
+    const reqs = await art.keys();
+    await Promise.all(reqs.filter((r) => new URL(r.url).pathname.includes(path)).map((r) => art.delete(r)));
+    await art.put(marker, new Response('done'));
+  }
+}
 
 // The page asks for this when the player taps "Reload" on the update message.
 self.addEventListener('message', (event) => {

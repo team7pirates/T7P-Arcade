@@ -37,6 +37,7 @@ import { createPhone } from '../core/phone-ui.js';
 import { originalsGrid, faceTabs } from '../core/face-grid.js';
 import { panelClip, burst } from '../core/motion-art.js';
 import * as G from './career-gear.js';
+import * as OSM from './osm-reader.js';
 
 const auraShown = new Set(); // season wrap-ups that already showed the aura burst
 
@@ -49,8 +50,9 @@ const ROLE_CLASS = (r) => `role-${(r || '').toLowerCase()}`;
 
 const help = howToPlay('my-career', 'My Career', [
   'You are one fighter in the Anime Fighting League, not the coach. Make a new fighter or bring one in from Forbidden Fusion.',
+  'Where you come from: every new fighter can reach 99. A Blue-chip gets there fastest (about 5 seasons if you play well), Balanced in about 6, Raw talent in about 7. Raw talent can break out in any of his first 7 seasons, not just the first 3.',
   'A Fusion fighter starts over as a rookie: a 99 in the Tower comes in around 74 with a high ceiling, and a deep Tower record helps your draft stock.',
-  'Draft night: watch the board until a team calls your name. Two rounds; nobody is guaranteed a spot.',
+  'Draft night: the picks roll in on their own until a team calls your name. Skip to my pick jumps ahead. Two rounds; nobody is guaranteed a spot.',
   'Every week: train once (Power, Aura or Clutch), then see if the coach starts you. If you start, pick your approach and fight.',
   'Coach trust: good grades and wins earn more starts. A bad night costs you. Once you are one of the team\'s best five, you start every week. A top-7 pick starts every game of his rookie season.',
   'Talk to the coach every 3 weeks: ask for more starts, ask to lead off (fight first), ask what to work on (that training counts double), or just tell him you\'re all in.',
@@ -194,6 +196,7 @@ export async function render() {
       h('blockquote', { class: 'mc-quote' }, `"${r.quote}"`, h('cite', {}, ` · ${r.name}`)),
       h('ul', { class: 'mc-awards' }, r.effects.map((x) => h('li', { class: 'body-text' }, x))),
       r.agent ? h('p', { class: 'caption muted' }, `${r.agentName} texted you: "${r.agent}"`) : null,
+      latestMag() ? h('button', { class: 'btn btn-secondary btn-wide', onClick: () => { closeSheet(); sceneOpen = false; openMag(latestMag()); } }, 'Read the issue') : null,
       h('button', { class: 'btn btn-primary btn-wide', onClick: () => { closeSheet(); drawHubIfOpen(); } }, 'Back to work')) }), 250);
   }
   function drawHubIfOpen() { if (root.isConnected && !L.career.over && !L.career.off) { try { drawHub(); } catch { /* not on the hub */ } } }
@@ -297,7 +300,7 @@ export async function render() {
         h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, '1. WHERE YOU COME FROM'),
           h('div', { class: 'mc-paths' },
             Object.entries(C.BACKGROUNDS).map(([k, b]) => h('button', { class: `dy-option${cr.path === k ? ' is-on' : ''}`, onClick: () => { cr.path = k; cr.fusion = null; sfx.play('pick'); go(); } },
-              h('b', {}, b.label), h('span', { class: 'caption' }, b.line), h('span', { class: 'caption muted' }, `Power ${b.power} · max ${b.potential}${b.dev ? ' · Star growth' : ''}`))),
+              h('b', {}, b.label), h('span', { class: 'caption' }, b.line))), // v0.55.0: names only, no numbers
             fusion.map((f) => h('button', { class: `dy-option${cr.path === 'import' && cr.fusion?.n === f.n ? ' is-on' : ''}`, onClick: () => { cr.path = 'import'; cr.fusion = f; cr.name = f.build.name || cr.name; sfx.play('pick'); go(); } },
               h('b', {}, `From Fusion: ${f.build.name || `File ${f.n}`}`), h('span', { class: 'caption' }, `Power ${f.build.powerLevel} in the Tower · best floor ${f.best || '—'}`),
               (() => { const s = C.scaleImport(f.build, f.best); return h('span', { class: 'caption muted' }, `Starts at ${s.power} · max ${s.potential}${s.dev ? ' · Star growth' : ''}${s.stock ? ` · Tower record +${s.stock} draft stock` : ''}`); })()))),
@@ -318,7 +321,7 @@ export async function render() {
           h('div', { class: 'mc-paths' }, Object.values(CP.AGENTS).map((a) => h('button', { class: `dy-option${cr.agent === a.id ? ' is-on' : ''}`, onClick: () => { cr.agent = a.id; sfx.play('pick'); go(); } },
             h('b', {}, `${a.icon} ${a.name}`), h('span', { class: 'caption gold' }, `${a.level} · ${a.who}`), h('span', { class: 'caption' }, a.line))))),
         h('section', { class: 'dy-panel' },
-          h('p', { class: 'body-text' }, `You start at Power ${base.power} with a max of ${base.potential}. Aura ${base.aura} · Clutch ${base.clutch} · Chaos ${base.chaos}.`),
+          h('p', { class: 'body-text' }, f ? `You start at Power ${base.power} with a max of ${base.potential}. Aura ${base.aura} · Clutch ${base.clutch} · Chaos ${base.chaos}.` : 'Every fighter can reach 99. Where you come from decides how long it takes.'),
           h('button', { class: 'btn btn-primary btn-wide', onClick: async (e) => {
             const name = (cr.name || '').trim();
             if (!name) return toast('Give your fighter a name.');
@@ -353,8 +356,24 @@ export async function render() {
     const k = board.findIndex((x) => x.me);
     return k < 0 ? null : L.off.pick + k + 1;
   }
+  // v0.55.0: the draft runs on its own once it starts; picks roll in until a
+  // team calls your name. Pause stops it, Skip to my pick jumps ahead.
+  let draftTimer = null; let draftPaused = false; let lastPickN = 0;
+  const stopDraft = () => { if (draftTimer) { clearTimeout(draftTimer); draftTimer = null; } };
+  function tickDraft() {
+    draftTimer = null;
+    if (!root.querySelector('.mc-draft-live') || !L || L.off?.step !== 'draft' || C.drafted(L) || draftPaused) return;
+    const pk = C.draftOne(L);
+    if (!pk) { save(); drawDraft(); return; }
+    if (C.drafted(L)) { sfx.play('correct'); save(); drawDraft(); return; }
+    if (L.off.picks.length % 8 === 0) save();
+    drawDraft();
+  }
   function drawDraft() {
     const p = P(); const o = L.off;
+    stopDraft();
+    if (!draftPaused && p.team == null && o.pick < o.order.length) draftTimer = setTimeout(tickDraft, o.picks.length ? 650 : 1200);
+    const fresh = o.picks.length !== lastPickN; lastPickN = o.picks.length;
     const done = p.team != null;
     const proj = done ? null : projected();
     const last = o.picks.slice(-8).reverse();
@@ -367,23 +386,70 @@ export async function render() {
         h('p', { class: 'body-text' }, `A ${p.role} out of ${L.career.imported ? 'the Tower' : p.series}. Rookie deal: ${R.capHit(p)} a season for ${p.contract.years} seasons.`),
         p.draftPick <= C.TOP_PICK ? h('p', { class: 'dy-boost gold' }, `Top-${C.TOP_PICK} pick: they need you now. You start every game of your rookie season.`) : h('p', { class: 'caption muted' }, 'You\'ll have to earn your starts. Good grades build coach trust.'),
         h('button', { class: 'btn btn-primary btn-wide', onClick: async (e) => { e.target.disabled = true; C.finishPreseason(L); await save(); sfx.play('correct'); tab = 'week'; draw(); } }, 'Start your rookie season'))
-        : h('section', { class: 'dy-panel has-clip' }, panelClip('draft-stage'),
+        : h('section', { class: 'dy-panel has-clip mc-draft-live' }, panelClip('draft-stage'),
           h('div', { class: 'mc-me-row' }, face(p, 'lg'), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, p.name),
-            h('span', { class: 'caption muted' }, `${p.role}${p.second ? ` / ${p.second}` : ''} · Power ${p.power} · max ${p.potential} · ${'★'.repeat(p.stars)}${'☆'.repeat(5 - p.stars)}`),
+            h('span', { class: 'caption muted' }, `${p.role}${p.second ? ` / ${p.second}` : ''} · Power ${p.power}${p.pace ? '' : ` · max ${p.potential}`} · ${'★'.repeat(p.stars)}${'☆'.repeat(5 - p.stars)}`),
             h('span', { class: 'caption' }, proj ? `Projected: No. ${proj}${proj > o.order.length ? ' (could go undrafted)' : ` · round ${proj > (o.r1 || 32) ? 2 : 1}`}` : ''))),
           h('p', { class: 'label-spaced' }, clock ? `ON THE CLOCK: ${clock.name.toUpperCase()} · ROUND ${O.roundOfPick(L, o.pick)}, PICK ${O.pickInRound(L, o.pick)}` : 'THE DRAFT IS OVER'),
           h('div', { class: 'btn-row' },
-            h('button', { class: 'btn btn-secondary', disabled: !clock, onClick: async () => { const pk = C.draftOne(L); sfx.play(pk?.pid === p.pid ? 'correct' : 'tap'); await save(); drawDraft(); } }, 'Next pick'),
-            h('button', { class: 'btn btn-primary', disabled: !clock, onClick: async () => { while (!C.drafted(L) && C.draftOne(L)); sfx.play(C.drafted(L) ? 'correct' : 'wrong'); await save(); drawDraft(); } }, 'Sim to my pick')),
+            h('button', { class: 'btn btn-secondary', disabled: !clock, onClick: () => { draftPaused = !draftPaused; sfx.play('tap'); if (draftPaused) save(); drawDraft(); } }, draftPaused ? 'Resume' : 'Pause'),
+            h('button', { class: 'btn btn-primary', disabled: !clock, onClick: async () => { stopDraft(); draftPaused = false; while (!C.drafted(L) && C.draftOne(L)); sfx.play(C.drafted(L) ? 'correct' : 'wrong'); await save(); drawDraft(); } }, 'Skip to my pick')),
           clock ? null : h('div', {}, h('p', { class: 'body-text' }, 'Nobody called your name. A team with cap room will sign you as an undrafted free agent.'),
             h('button', { class: 'btn btn-primary btn-wide', onClick: async () => { C.finishPreseason(L); await save(); tab = 'week'; draw(); } }, 'Sign and start the season'))),
       h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'THE BOARD'),
-        last.length ? h('ul', { class: 'dy-list' }, last.map((x) => { const q = L.players[x.pid]; return h('li', { class: q?.me ? 'is-you' : '' },
+        last.length ? h('ul', { class: 'dy-list' }, last.map((x, k) => { const q = L.players[x.pid]; return h('li', { class: `${q?.me ? 'is-you' : ''}${k === 0 && fresh ? ' mc-pick-new' : ''}` },
           h('span', { class: 'dy-num' }, x.round === 2 ? `R2·${x.pick - (o.r1 || 0)}` : `${x.pick}`), crest(team(x.team), 24),
           h('span', { class: 'dy-list-text' }, h('span', {}, q?.name || '—'), h('span', { class: 'caption muted' }, `${team(x.team).abbr} · ${q?.role || ''} · ${q?.power || ''}`))); }))
           : h('p', { class: 'caption muted' }, 'No picks yet. The first team is on the clock.'))));
   }
 
+  // ---------- v0.55.0: the OSM magazine (the same reader as Dynasty) ----------
+  const unreadMag = () => (L.mags || []).find((m) => !m.read && m.season === L.season) || null;
+  const latestMag = () => (L.mags || []).find((m) => m.season === L.season && !m.preseason && !m.playoff && !m.review) || null;
+  function magBanner() {
+    const m = unreadMag(); if (!m) return null;
+    const cp = L.players[m.cover.pid];
+    return h('section', { class: 'dy-panel dy-osm-banner' }, cp ? face(cp, 'md') : null,
+      h('div', { class: 'dy-list-text' }, h('p', { class: 'label-spaced gold' }, m.playoff ? `OSM · THE ${m.issue} ISSUE IS OUT` : m.preseason ? `OSM · THE SEASON ${m.season} PRESEASON ISSUE IS OUT` : m.review ? `OSM · SEASON ${m.season} IN REVIEW IS OUT` : `OSM · ISSUE ${m.issue} IS OUT`),
+        h('p', { class: 'caption' }, cp ? `On the cover: ${cp.name}${cp.me ? ' (you!)' : ''}.` : '')),
+      h('button', { class: 'btn btn-primary btn-sm', onClick: () => openMag(m) }, 'Read'));
+  }
+  function osmPanel() {
+    return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'OTAKU SPORTS MAGAZINE'),
+      h('p', { class: 'caption muted' }, `A new issue every ${R.MAG_EVERY} weeks, plus the preseason, playoff and season review issues. Your press conference answers show up in the issue after you give them.`),
+      (L.mags || []).length ? h('div', { class: 'osm-shelf' }, L.mags.map((m) => OSM.osmThumb(L, m, openMag, C.myTeam(L)))) : h('p', { class: 'caption muted' }, `The first issue comes out after Week ${R.MAG_EVERY}.`));
+  }
+  // Your own page at the back of each issue: your press answers (if this is
+  // the issue they ran in) and your numbers so far.
+  function myPage(m) {
+    const p = P(); const t = C.myTeam(L); if (!t || m.legacy) return null;
+    const pr = L.career.press;
+    const ran = pr && pr.season === m.season && pr.week === m.week && !m.preseason && !m.playoff && !m.review ? pr : null;
+    const st = m.season === L.season ? p.stats : (L.career.seasons || []).find((x) => x.season === m.season)?.stats;
+    return h('article', { class: 'osm-page osm-spot' }, OSM_TINT(t),
+      h('p', { class: 'osm-section' }, `ONE ON ONE · ${p.name.toUpperCase()}`),
+      h('div', { class: 'osm-spot-star' }, h('div', { class: 'osm-potm-pic' }, face(p, 'card')),
+        h('div', {}, h('p', { class: 'osm-dek' }, `${p.role} · ${t.name} · Power ${p.power}`),
+          st ? h('p', { class: 'osm-body' }, `${st.gp} game${st.gp === 1 ? '' : 's'} · ${st.w}-${st.l} · ${Math.round(st.dmg).toLocaleString()} damage · ${st.ko} KO${st.ko === 1 ? '' : 's'}`) : null)),
+      ran ? ran.answers.map((a) => h('div', {}, h('p', { class: 'osm-qhead' }, a.q.toUpperCase()), h('blockquote', { class: 'osm-quote' }, a.text, h('cite', {}, ` · ${p.name}`)))) : h('p', { class: 'osm-body' }, 'No press conference in this issue.'),
+      h('p', { class: 'osm-folio' }, `OSM · SEASON ${m.season} · YOUR PAGE`));
+  }
+  const OSM_TINT = (t) => h('div', { class: 'dy-arena osm-spot-bg', 'aria-hidden': 'true' }, h('div', { class: 'dy-tint', style: `background: linear-gradient(90deg, ${t.c1}, ${t.c2})` }), h('div', { class: 'dy-shade' }));
+  async function openMag(m) {
+    await OSM.openOsm(L, m, { root, save, header, onClose: () => { tab = 'osm'; drawHub(); }, myTeam: () => C.myTeam(L), extraPages: (mm) => [myPage(mm)] });
+  }
+  // v0.55.0: stamina (100 − fatigue). Under 70 you lose Power, under 40 the
+  // coach may sit you, under 30 you can get hurt (dynasty-rules effPower,
+  // aiStarters and playGame). Go hard drains extra.
+  function staminaBar(p, after = 0) {
+    const st = Math.max(0, 100 - (p.fatigue || 0));
+    const lose = Math.floor(Math.max(0, (p.fatigue || 0) - 30) / 10);
+    const zone = st >= 70 ? 'fresh' : st >= 40 ? 'worn' : 'drained';
+    const note = st < 30 ? `−${lose} Power · injury risk · coach may sit you` : st < 40 ? `−${lose} Power · coach may sit you` : lose ? `−${lose} Power` : 'Fresh';
+    return h('div', { class: `mc-trust mc-stamina is-${zone}` },
+      h('span', { class: 'label-spaced' }, `STAMINA ${st} · ${note.toUpperCase()}`),
+      h('span', { class: 'mc-bar' }, h('span', { style: `width:${st}%` }), after ? h('span', { class: 'mc-bar-cost', style: `left:${Math.max(0, st - after)}%;width:${Math.min(after, st)}%` }) : null));
+  }
   // ---------- The hub ----------
   function meCard() {
     const p = P(); const t = C.myTeam(L);
@@ -400,6 +466,7 @@ export async function render() {
         stat('POWER', `${p.power}`, `max ${R.maxOf(p)}`), stat('AURA', p.aura), stat('CLUTCH', p.clutch), stat('CHAOS', p.chaos), stat('HYPE', p.hype),
         stat('POINTS', p.sp || 0, p.power >= R.STAR_LINE ? '2 per +1' : '')),
       h('div', { class: 'mc-trust' }, h('span', { class: 'label-spaced' }, `${C.standing(L).toUpperCase()} · COACH TRUST ${trust} (${C.trustLabel(L)})`), h('span', { class: 'mc-bar' }, h('span', { style: `width:${trust}%` }))),
+      staminaBar(p),
       gearStrip(),
       C.topPickRookie(L) ? h('p', { class: 'caption gold' }, `Top-${C.TOP_PICK} pick: you start every game of your rookie season.`) : null,
       activeNotes(),
@@ -489,6 +556,7 @@ export async function render() {
       p.injury > 0 ? h('p', { class: 'body-text' }, 'You\'re hurt. Your team plays without you this week.')
         : starts ? h('p', { class: 'body-text' }, '✅ Coach has you in the lineup. Pick your approach.')
           : h('p', { class: 'body-text' }, `🪑 Coach is starting someone else this week. (Your chance to start: about ${Math.round(C.startChance(L) * 100)}%. Good grades raise it.)`),
+      starts && p.injury <= 0 ? staminaBar(p, C.APPROACHES[ap]?.fatigue || 0) : null,
       starts && p.injury <= 0 ? h('div', { class: 'mc-approach' }, Object.entries(C.APPROACHES).map(([k, a]) => h('button', { class: `dy-option dy-option-sm${ap === k ? ' is-on' : ''}`, onClick: async () => { L.career.approach = k; await save(); drawHub(); } }, h('b', {}, a.label), h('span', { class: 'caption' }, a.line)))) : null,
       starts && p.injury <= 0 ? h('button', { class: 'btn btn-primary btn-wide', onClick: () => fight(g) }, 'Fight') : h('button', { class: 'btn btn-primary btn-wide', onClick: async () => { const e = C.simMyWeek(L); if (e) { CP.afterGame(L, e); const sm = ST.afterGame(L, e); if (sm.length) setTimeout(() => toast(sm.join(' ')), 900); } await save(); recap(e, g); } }, 'Sim the week'));
   }
@@ -570,13 +638,13 @@ export async function render() {
       R.standings(L).findIndex((x) => x.i === t.i) >= 12 ? h('p', { class: 'caption muted' }, `${t.name}: ${R.standings(L).findIndex((x) => x.i === t.i) + 1}th`) : null);
   }
   function drawHub() {
-    const tabs = [['week', 'THIS WEEK'], ['team', 'MY TEAM'], ['league', 'LEAGUE'], ['career', 'CAREER'], ['calendar', 'CALENDAR'], ['locker', G.newlyUnlocked(L).length ? 'LOCKER •' : 'LOCKER']];
+    const tabs = [['week', 'THIS WEEK'], ['team', 'MY TEAM'], ['league', 'LEAGUE'], ['osm', unreadMag() ? 'OSM •' : 'OSM'], ['career', 'CAREER'], ['calendar', 'CALENDAR'], ['locker', G.newlyUnlocked(L).length ? 'LOCKER •' : 'LOCKER']];
     const fresh = G.newlyUnlocked(L);
     if (fresh.length && !gearToasted && tab !== 'locker') { gearToasted = true; toast(`New gear in your Locker: ${fresh.map((g) => g.name).join(', ')}.`); }
     fill(root, header(`Season ${P().career}`, () => drawFiles()), h('div', { class: 'dy-content' },
       meCard(),
       h('div', { class: 'dy-tabs', role: 'tablist' }, tabs.map(([k, l]) => h('button', { class: `dy-tab${tab === k ? ' is-on' : ''}`, role: 'tab', 'aria-selected': String(tab === k), onClick: () => { tab = k; drawHub(); } }, l))),
-      tab === 'week' ? [potwLine(), storyPanel(), trainPanel(), nextPanel(), talkPanel(), tradePanel(), logPanel()] : tab === 'team' ? teamPanel() : tab === 'career' ? [agentPanel(), ...careerPanel()] : tab === 'calendar' ? [CALU.comingUpPanel(L, C.myTeam(L).i), CALU.calendarView(L, C.myTeam(L).i, { career: true })] : tab === 'locker' ? lockerPanel() : leaguePanel()));
+      tab === 'osm' ? osmPanel() : tab === 'week' ? [magBanner(), potwLine(), storyPanel(), trainPanel(), nextPanel(), talkPanel(), tradePanel(), logPanel()] : tab === 'team' ? teamPanel() : tab === 'career' ? [agentPanel(), ...careerPanel()] : tab === 'calendar' ? [CALU.comingUpPanel(L, C.myTeam(L).i), CALU.calendarView(L, C.myTeam(L).i, { career: true })] : tab === 'locker' ? lockerPanel() : leaguePanel()));
   }
 
   // ---------- Fight ----------

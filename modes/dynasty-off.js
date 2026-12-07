@@ -568,6 +568,11 @@ export function makePick(L, ti, pid) {
   if (n === 0) news(L, { kind: 'DRAFT', team: ti, title: `${t.name} take ${p.name} first overall`, text: `A ${p.role} from ${p.series}. The headshot looks familiar. The name is brand new.` });
   return true;
 }
+// v0.55.0: what a team needs at the draft, by role: 'need' (nobody plays it,
+// the AI drafts toward these), 'thin' (one card) or 'set' (two or more).
+export function roleNeeds(L, t) {
+  return ROLES.map((role) => { const n = roster(L, t).filter((p) => p.role === role).length; return { role, n, level: n === 0 ? 'need' : n === 1 ? 'thin' : 'set' }; });
+}
 function aiChoose(L, t, rand) {
   const need = new Set(ROLES.filter((r) => !roster(L, t).some((p) => p.role === r)));
   const board = draftBoard(L).filter((p) => seriesCount(L, t, p.series) < MAX_PER_SERIES);
@@ -730,7 +735,9 @@ function faCleanup(L) {
       signMinimum(L, t.i, p.pid, bargainPrice(p));
     }
     while (openSpots(L, t) < 0) {
-      const cut = roster(L, t).sort((a, b) => aiValue(L, t, a) - aiValue(L, t, b))[0];
+      // v0.55.0: never the My Career fighter (cutting him broke the next season).
+      const cut = roster(L, t).filter((q) => !q.me).sort((a, b) => aiValue(L, t, a) - aiValue(L, t, b))[0];
+      if (!cut) break;
       release(L, cut.pid);
     }
   }

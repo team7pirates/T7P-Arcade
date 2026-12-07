@@ -32,6 +32,7 @@ export const capScale = () => SCALE;
 export const maxDeal = () => Math.round(MAX_DEAL * SCALE * 10) / 10;
 export const capNow = () => Math.round(CAP * SCALE * 10) / 10;
 export const MAG_EVERY = 3;
+export const BOOM_JUMP = 3; // v0.55.0: a Raw talent breakout
 export const SCOUT_WEEKLY = 8;   // scouting points a week
 export const SCOUT_COST = 6;     // 3/4 of a week's points
 // Filled in by dynasty-off.js so the season loop can call off-season pieces
@@ -789,9 +790,12 @@ function growthTick(league, rand) {
   const top = new Set(scored.slice(0, 40).map((x) => x.p.pid));
   const focus = league.user?.focus;
   for (const { p } of scored) {
-    const curve = p.career <= 2 ? 1 : p.career <= 5 ? 0.35 : -0.55;
+    // v0.55.0: a created My Career fighter (p.pace) keeps climbing through
+    // season 7 and his growth is scaled by his background's pace.
+    const curve = p.pace ? (p.career <= 2 ? 1 : p.career <= 7 ? 0.5 : -0.55) : p.career <= 2 ? 1 : p.career <= 5 ? 0.35 : -0.55;
     let g = curve > 0 ? curve * DEV[p.dev] * (0.5 + rand()) : curve * (p.iron ? 0.4 : 1) * (0.6 + rand() * 0.8) * (1 + p.mileage / 200);
     if (top.has(p.pid) && g > -0.5) g += 1;
+    if (p.pace && g > 0) g *= p.pace;
     if (league.user && p.team === league.user.team && focus === 'power') g += 0.5;
     p.growth += g;
     // Growth always banks points, even past the max; they wait for an upgrade.
@@ -1002,15 +1006,18 @@ export function endSeason(league) {
   const cutoff = race[Math.floor(race.length * 0.35)]?.s ?? Infinity;
   const wakeTop = new Set(active.filter((p) => p.startPower != null && p.career <= 3 && p.power > p.startPower).sort((a, b) => (b.power - b.startPower) - (a.power - a.startPower)).slice(0, 3).map((p) => p.pid));
   const jumps = {};
+  // v0.55.0: a Raw talent My Career fighter (p.boom) can break out in any of his
+  // first 7 seasons, from the top 60% of the race, for +BOOM_JUMP Power.
+  const boomCut = race[Math.floor(race.length * 0.6)]?.s ?? Infinity;
   for (const { p, s: sc } of race) {
     if (Object.keys(jumps).length >= 8) break; // at most 8 a season, league-wide
-    if (p.career > 3 || jumps[p.team] != null || (p.startPower ?? p.power) >= 90) continue; // stars don't 'break out'
+    if (p.career > (p.boom ? 7 : 3) || jumps[p.team] != null || (!p.boom && (p.startPower ?? p.power) >= 90) || p.power >= 99) continue; // stars don't 'break out'
     const t = league.teams[p.team];
     if (p.stats.gp < Math.ceil((t.w + t.l) * 0.75)) continue;
-    if (sc < cutoff && !wakeTop.has(p.pid)) continue;
+    if (sc < (p.boom ? boomCut : cutoff) && !wakeTop.has(p.pid)) continue;
     jumps[p.team] = p.pid;
     p.potential = Math.min(99, Math.max(p.potential, p.power) + 5);
-    p.power = Math.min(p.potential, p.power + 3);
+    p.power = Math.min(p.potential, p.power + (p.boom ? BOOM_JUMP : 3));
   }
   row.breakouts = Object.values(jumps);
   // Coach of the year: most wins above expectation.

@@ -17,11 +17,19 @@ export const SLOTS = 3;
 export const slotKey = (n) => `career:slot${n}`;
 
 // ---------- Your starting card ----------
+// Sim-tuned (v0.55.0, 14 careers each, training Power every week): Blue-chip
+// reaches 99 in season 4–5, Balanced 5–6, Raw talent 6–7. Raw talent's climb is
+// mostly training and breakout jumps.
+export const PACE = { bluechip: 0.3, balanced: 0.2, raw: 0.03 };
 // A brand-new fighter picks a background.
+// v0.55.0 (Khalil): every created fighter can reach 99. The background decides
+// how long it takes if you play well: Blue-chip about 5 seasons, Balanced about
+// 6, Raw talent about 7 (pace scales positive growth; sim-tuned). Raw talent
+// gets a better shot at a breakout jump every season instead (boom).
 export const BACKGROUNDS = {
-  bluechip: { label: 'Blue-chip', line: 'Ready now. Starts strong, tops out earlier.', power: 72, potential: 84, dev: 0, aura: 55, clutch: 55, chaos: 45 },
-  balanced: { label: 'Balanced', line: 'A bit of both. Solid now, room to grow.', power: 68, potential: 88, dev: 0, aura: 52, clutch: 52, chaos: 50 },
-  raw: { label: 'Raw talent', line: 'Starts low, grows fast (Star development). High ceiling.', power: 64, potential: 92, dev: 1, aura: 48, clutch: 46, chaos: 60 },
+  bluechip: { label: 'Blue-chip', line: 'A 5-star recruit. The fastest road to 99.', power: 72, potential: 99, dev: 0, pace: PACE.bluechip, eye: 90, aura: 55, clutch: 55, chaos: 45 },
+  balanced: { label: 'Balanced', line: 'A bit of both. A steady climb to 99.', power: 68, potential: 99, dev: 0, pace: PACE.balanced, eye: 85, aura: 52, clutch: 52, chaos: 50 },
+  raw: { label: 'Raw talent', line: 'The longest road to 99, but any season could be the one you explode.', power: 60, potential: 99, dev: 0, pace: PACE.raw, eye: 80, boom: true, aura: 48, clutch: 46, chaos: 60 },
 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -55,12 +63,13 @@ export function newCareer(chars, me, seed = Date.now()) {
     pid: L.nextPid++, cid: me.faceId ?? null, name: me.name, series: c?.series || 'Original', franchise: c?.franchise || 'Original', portrait: !!c?.portrait,
     role: me.role, second: me.second || null, power: base.power, potential: base.potential,
     aura: base.aura, clutch: base.clutch, chaos: base.chaos,
-    dev: base.dev, iron: false, career: 0, careerLen: 10,
+    dev: base.dev, iron: false, career: 0, careerLen: 10, ...(base.pace ? { pace: base.pace } : {}), ...(base.boom ? { boom: true } : {}),
     lowKey: false, hype: 55, fatigue: 0, injury: 0, mileage: 0, team: null, contract: null, growth: 0,
     stats: { gp: 0, dmg: 0, ko: 0, sp: 0, w: 0, l: 0 }, lastStats: null,
-    prospect: true, stars: clamp(Math.round((base.potential - 62) / 7), 1, 5), scout: 2, gen: false, bust: false, gem: base.dev >= 1,
+    prospect: true, stars: clamp(Math.round(((base.eye ?? base.potential) - 62) / 7), 1, 5), scout: 2, gen: false, bust: false, gem: base.dev >= 1 || !!base.boom,
     // How the AI GMs see you: your ceiling, your Tower record, some noise.
-    aiEye: base.potential + (base.power - 68) * 0.5 + base.stock + Math.round((Math.random() - 0.5) * 6),
+    // v0.55.0: scouts read a created fighter by background (eye), not his max of 99.
+    aiEye: (base.eye ?? base.potential) + (base.power - 68) * 0.5 + base.stock + Math.round((Math.random() - 0.5) * 6),
     me: true,
   };
   L.players[p.pid] = p;
@@ -253,7 +262,7 @@ export const isStarter = (L) => startsThisWeek(L);
 
 // Your approach for the fight (only matters if you start).
 export const APPROACHES = {
-  hard: { label: 'Go hard', line: '+3 Power for this fight. You come out more worn down.', power: 3, fatigue: 8 },
+  hard: { label: 'Go hard', line: '+3 Power for this fight. Costs 8 extra stamina.', power: 3, fatigue: 8 },
   balanced: { label: 'Play your game', line: 'No bonus, no cost.', power: 0 },
   smart: { label: 'Stay smart', line: '+12 Clutch for this fight.', clutch: 12 },
   show: { label: 'Showtime', line: '+12 Aura for this fight, and extra Hype if you win.', aura: 12, hype: 3 },

@@ -2091,6 +2091,24 @@ body:has(.ph-open:not([hidden])) .dy-wrap, body:has(.ph-open:not([hidden])) .ff-
 .mc-bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--brand-gold), #7fe0a0); }
 .mc-vs { display: flex; align-items: center; justify-content: center; gap: var(--space-3); margin: var(--space-2) 0 var(--space-3); flex-wrap: wrap; }
 .mc-approach, .mc-train { display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin-bottom: var(--space-3); }
+/* v0.55.0: stamina bar (green fresh, gold worn, red drained; striped = what Go hard costs). */
+.mc-stamina .mc-bar { position: relative; }
+.mc-stamina.is-fresh .mc-bar > span:first-child { background: linear-gradient(90deg, #3fbf6a, #7fe0a0); }
+.mc-stamina.is-worn .mc-bar > span:first-child { background: linear-gradient(90deg, #c9902f, var(--brand-gold)); }
+.mc-stamina.is-drained .mc-bar > span:first-child { background: linear-gradient(90deg, #b8324d, var(--loss)); }
+.mc-stamina.is-drained .label-spaced { color: var(--loss); }
+.mc-bar .mc-bar-cost { position: absolute; top: 0; height: 100%; background: repeating-linear-gradient(135deg, rgba(255,92,122,.85) 0 4px, rgba(255,92,122,.35) 4px 8px); }
+/* v0.55.0: draft needs, one chip per role (red = nobody plays it). */
+.dy-needs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: var(--space-2); }
+.dy-needs-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.dy-need { padding: 3px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; letter-spacing: .04em; border: 1px solid transparent; }
+.dy-need.is-need { background: rgba(255,92,122,.16); border-color: var(--loss); color: var(--loss); }
+.dy-need.is-thin { background: rgba(240,192,117,.12); border-color: rgba(240,192,117,.55); color: var(--brand-gold); }
+.dy-need.is-set { background: var(--surface-raised); color: var(--ink-muted); }
+/* v0.55.0: the live draft: each new pick slides onto the board. */
+.mc-pick-new { animation: mc-pick-in .45s ease-out both; }
+@keyframes mc-pick-in { from { opacity: 0; transform: translateY(-10px); background: rgba(240,192,117,.25); } to { opacity: 1; transform: none; background: transparent; } }
+.reduce-motion .mc-pick-new { animation: none; }
 .mc-drafted { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-2); }
 .mc-grade { display: flex; align-items: baseline; gap: 10px; }
 .mc-grade b { font-family: var(--font-display); font-size: 2.4rem; color: var(--brand-gold); }
