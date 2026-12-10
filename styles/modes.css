@@ -1646,7 +1646,11 @@ body:has(.osm-page) .ph-open:not(.is-moved) { display: none; }
 /* ---------- v0.25.0: the foldable phone ---------- */
 .ph-root .ph-toast { position: absolute; top: auto; bottom: 46px; left: 50%; transform: translate(-50%, 8px); z-index: 5; width: max-content; max-width: min(420px, 90vw); }
 .ph-root .ph-toast.is-on { transform: translate(-50%, 0); }
-.ph-toast.is-floating { position: fixed; z-index: 95; right: 18px; bottom: 80px; left: auto; top: auto; }
+.ph-toast.is-floating { position: fixed; z-index: 95; right: 18px; bottom: 80px; left: auto; top: auto; cursor: pointer; }
+/* v0.60.0: a one-time shake when something new lands */
+.ph-open.is-ping { animation: ph-ping .8s ease-in-out 1; }
+@keyframes ph-ping { 0%,100% { transform: none; } 20% { transform: rotate(-14deg) scale(1.08); } 40% { transform: rotate(12deg) scale(1.08); } 60% { transform: rotate(-8deg); } 80% { transform: rotate(5deg); } }
+.reduce-motion .ph-open.is-ping { animation: none; }
 .ph-is-open .ph-root .ph-open { display: none; }
 .ph-stage { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px; background: rgba(6, 4, 10, .84); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); --ph-h: min(900px, calc(100dvh / var(--z, 1) - 86px)); }
 .ph-stage[hidden] { display: none; }

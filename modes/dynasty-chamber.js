@@ -120,7 +120,11 @@ export function train(L, rand = Math.random) {
       hurt = 1 + (rand() < 0.4 ? 1 : 0); p.injury = Math.max(p.injury, hurt); delete p.chamber;
       L.news.unshift({ week: L.week, kind: 'INJURY', team: p.team, title: `${p.name} hurt in the Time Chamber`, text: `Pushed too hard. Out ${hurt} week${hurt > 1 ? 's' : ''}.` });
     }
-    out.push({ pid: p.pid, pts, hurt });
+    // v0.60.0: out the moment he hits the season limit, so he doesn't sit a
+    // game for nothing.
+    const full = !hurt && p.chamber && gained(L, p) >= lim;
+    if (full) { delete p.chamber; if (L.pending && !L.pending.locked) L.pending = null; }
+    out.push({ pid: p.pid, pts, hurt, full });
   }
   L.chamberLast = { season: L.season, week: L.week, out };
   return out;

@@ -757,19 +757,22 @@ export function spendPoints(p, n = Infinity) {
 export function teamPoints(league, team) {
   return team.roster.reduce((n, pid) => n + usablePoints(league.players[pid]), 0);
 }
-// v0.36.0: Train this week. Once a game week, the user's team trains: a random
+// v0.36.0: Train this week. Once a game week, the user's team trains: a
 // stat (Power, Aura or Clutch) goes up +1 for 3 random healthy cards. Power
 // stays under each card's max; a card already at its max gets +1 Aura instead.
 export const TRAIN_STATS = ['power', 'aura', 'clutch'];
 export const TRAIN_CARDS = 3;
 export const trainKey = (league) => `${league.season}:${gameWeek(league)}`;
 export const canTrain = (league) => !!league.user && (league.phase === 'season' || league.phase === 'playoffs') && league.user.trained !== trainKey(league);
-export function trainWeek(league, rand = Math.random) {
+// v0.60.0: you can pick the stat and the cards ({ stat, pids }); anything
+// left out is filled at random, as before.
+export const trainPool = (league) => league.teams[league.user.team].roster.map((pid) => league.players[pid]).filter(available);
+export function trainWeek(league, rand = Math.random, choice = {}) {
   if (!canTrain(league)) return null;
-  const team = league.teams[league.user.team];
-  const pool = team.roster.map((pid) => league.players[pid]).filter(available);
-  const stat = TRAIN_STATS[Math.floor(rand() * TRAIN_STATS.length)];
+  const pool = trainPool(league);
+  const stat = TRAIN_STATS.includes(choice.stat) ? choice.stat : TRAIN_STATS[Math.floor(rand() * TRAIN_STATS.length)];
   const picked = [];
+  for (const pid of choice.pids || []) { const k = pool.findIndex((p) => p.pid === pid); if (k >= 0 && picked.length < TRAIN_CARDS) picked.push(pool.splice(k, 1)[0]); }
   while (picked.length < TRAIN_CARDS && pool.length) picked.push(pool.splice(Math.floor(rand() * pool.length), 1)[0]);
   const out = picked.map((p) => {
     let st = stat;

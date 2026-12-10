@@ -29,8 +29,22 @@ export async function load() {
   if (cache) return cache;
   const b = (await store.get(KEY, null)) || {};
   b.v = 1; b.cards = b.cards || {}; b.packs = b.packs || []; b.events = b.events || [];
+  fixRookieCards(b);
   cache = b;
   return b;
+}
+// v0.60.0: RC only on a player's real first-season card. Before, every card
+// from a league's first card season said RC (a retiring veteran too).
+export function fixRookieCards(b) {
+  let n = 0;
+  const fix = (c) => {
+    if (!c || !c.rc || (c.year || 1) <= 1) return;
+    c.rc = false; n += 1;
+    if (c.upgraded && /^ROOKIE CARD/.test(c.banner || '')) { c.rarity = c.baseRarity || c.rarity; c.upgraded = false; c.banner = null; }
+  };
+  Object.values(b.cards || {}).forEach(fix);
+  (b.packs || []).forEach((pk) => (pk.cards || []).forEach(fix));
+  return n;
 }
 export const cached = () => cache; // v0.54.0: sync reads for unlock checks (null until loaded)
 export async function save(b = cache) { if (b) { cache = b; await store.set(KEY, b); listeners.forEach((f) => { try { f(b); } catch { /* ignore */ } }); } }

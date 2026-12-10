@@ -221,7 +221,7 @@ function preseasonPages(m) {
     folio(2)));
   if ((m.toughest || []).length) pages.push(page('', h('p', { class: 'osm-section' }, 'TOUGHEST PLACES TO PLAY'),
     h('p', { class: 'osm-intro' }, 'Ranked from last season: home record, playoff wins, a title and a loud, famous roster. Bring earplugs.'),
-    toughList(m.toughest), folio('2B')));
+    toughList(L, m.toughest), folio('2B')));
   // v0.49.0: teams on the move and new divisions.
   if ((m.relocations || []).length) pages.push(page('', h('p', { class: 'osm-section' }, 'TEAM ON THE MOVE'),
     h('p', { class: 'osm-intro' }, 'New city, new name, new era. The old history stays where it was made.'),

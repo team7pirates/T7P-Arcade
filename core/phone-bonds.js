@@ -20,14 +20,17 @@ export const TONE_BOND = {
 export const LEVELS = [[80, 'Ride or die', '💎'], [60, 'Close', '💜'], [40, 'Friend', '🤝'], [20, 'Acquaintance', '👋'], [0, 'Stranger', '👤']];
 export const levelOf = (v) => LEVELS.find(([min]) => v >= min);
 
-const today = () => new Date().toISOString().slice(0, 10);
+// v0.60.0: the limits reset every game week when the mode sets ph.bondClock
+// (e.g. "4:7"), not once per real-world day; the real day is the fallback.
+const today = (ph) => ph?.bondClock || new Date().toISOString().slice(0, 10);
 function rec(ph, key) {
   if (!ph.bonds) ph.bonds = {};
   let b = ph.bonds[key];
-  if (!b) b = ph.bonds[key] = { v: START, day: today(), up: 0, down: 0, quick: 0 };
-  if (b.day !== today()) { b.day = today(); b.up = 0; b.down = 0; b.quick = 0; }
+  if (!b) b = ph.bonds[key] = { v: START, day: today(ph), up: 0, down: 0, quick: 0 };
+  if (b.day !== today(ph)) { b.day = today(ph); b.up = 0; b.down = 0; b.quick = 0; }
   return b;
 }
+export const SOFT_UP = 4; // v0.60.0: past DAY_UP, nice texts still add +1 each, up to this much more
 export const bondOf = (ph, key) => rec(ph, key).v;
 
 // Apply a tone. Returns the real change (after the daily caps).
@@ -35,7 +38,7 @@ export function addBond(ph, key, tone, { romance = false } = {}) {
   const b = rec(ph, key);
   let d = TONE_BOND[tone] ?? 0;
   if ((tone === 'flirty' || tone === 'flirt') && !romance) d = 1; // flirting only really lands on Matchup
-  if (d > 0) d = Math.min(d, DAY_UP - b.up);
+  if (d > 0) d = b.up < DAY_UP ? Math.min(d, DAY_UP - b.up) : b.up < DAY_UP + SOFT_UP ? 1 : 0;
   if (d < 0) d = -Math.min(-d, DAY_DOWN - b.down);
   if (!d) return 0;
   const before = b.v;
@@ -68,6 +71,13 @@ export const QUICK_BY = {
     { tone: 'funny', text: 'Random question: who wins, you or the Tower elevator?' },
     { tone: 'hostile', text: 'You\'re not ready for me. See you up the Tower.' },
   ],
+  // v0.60.0: My Career, player to player (it borrowed Dynasty's coach lines).
+  career: [
+    { tone: 'friendly', text: 'Yo, how you holding up this season? 👋' },
+    { tone: 'hype', text: 'Saw your last fight. You were cooking 🔥' },
+    { tone: 'funny', text: 'Real talk: who wins, you or the team mascot?' },
+    { tone: 'hostile', text: 'Enjoy the hype while it lasts. I\'m coming for your spot.' },
+  ],
   dynasty: [
     { tone: 'friendly', text: 'Hey, how\'s the season treating you? 👋' },
     { tone: 'hype', text: 'Caught your last game. You\'ve been playing great 🔥' },
@@ -81,6 +91,12 @@ export const QUICK_BACK_BY = {
     hype: ['Means a lot coming from you 💪', 'You too, honestly. Saw your floors.', 'Ha, been putting in the work.', 'Stop, you\'re gonna make me blush.'],
     funny: ['The elevator. It never misses.', 'LMAO depends if it has snacks', 'Why would you ask me this mid-climb 😂', 'Me. Obviously. ...probably.'],
     hostile: ['Bold words. See you on the next floor.', 'Keep talking. I\'m saving the screenshot.', 'Cute. Real cute.', '...ok then. Bring your Bounty.'],
+  },
+  career: {
+    friendly: ['Doing good! Long season, but good. You?', 'Tired, but good. Coach been running us.', 'Ha, been a while. All good here.', 'Appreciate you checking in, fr 🙏'],
+    hype: ['Means a lot coming from you 💪', 'You been looking crazy too, honestly.', 'Ha, been putting in the work.', 'Stop, you\'re gonna make me blush.'],
+    funny: ['The mascot. Undefeated.', 'LMAO depends if the mascot\'s been training', 'Why would you ask me this on a fight week 😂', 'Me. Obviously. ...probably.'],
+    hostile: ['Bold words. See you on fight night.', 'Keep talking. Screenshot saved.', 'Cute. Check the standings.', '...ok then, superstar.'],
   },
   dynasty: {
     friendly: ['Doing good! Long season, but good.', 'Busy with practice. You?', 'Ha, been a while. All good here.', 'Appreciate you checking in, coach 🙏'],

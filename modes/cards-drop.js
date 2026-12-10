@@ -22,7 +22,7 @@ function teamSnap(t) { return t ? { name: t.name, abbr: t.abbr, c1: t.c1, c2: t.
 
 export function snapshot(L, p, extra = {}) {
   const season = L.season;
-  const rc = (p.career || 0) <= 1 || season === L.cardFirst;
+  const rc = (p.career || 0) <= 1; // v0.60.0: only a real first season (was also the league's first card season)
   const final = !p.me && p.careerLen && p.career >= p.careerLen;
   const c = {
     id: `${L.cardSrc}|${p.pid}|${season}`, src: L.cardSrc, pid: p.pid, cid: p.cid ?? null, name: p.name, role: p.role, second: p.second || null,

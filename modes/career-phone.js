@@ -4,7 +4,7 @@
 
 import * as R from './dynasty-rules.js';
 import { basePhone, say, chirp, lenzPost, snap, fresh, fillIn, sys, back, mine, streakOf } from '../core/phone-core.js';
-import { pickPhoto } from '../core/phone-scenes.js';
+import { pickPhoto, captionFor } from '../core/phone-scenes.js';
 import { store } from '../core/store.js';
 import * as C from './career-rules.js';
 
@@ -166,7 +166,7 @@ const COACH = (L) => ({ key: 'coach', name: `Coach ${C.myTeam(L).coachName}`, ki
 const FANS = ['{me} is HIM 🔥', 'Who taught {me} to fight like that??', '{me} cooking every week', 'Put {me} in the lineup every game coach', '{me} rookie card going up 📈', '{me} just different'];
 const HATERS = ['{me} overrated, I said what I said', '{me} disappeared tonight 💀', 'Bench {me}. Next question.', '{me} fans real quiet now'];
 const MY_POSTS = { big: ['Another one. 🔥', 'Locked in all week. This is why.', 'They\'re gonna remember that one.'], win: ['Team win. On to the next.', 'Good work by everybody. 💪'], potw: ['Player of the Week. God is good. 🙏', 'Week {week} belonged to us. 🏅'] };
-const SNAPS = { train: ['early gym. you coming? 💪', 'extra reps after practice'], eat: ['team dinner after this 🍜', 'cheat meal, don\'t tell coach 🍔'], off: ['recovery day 🌅', 'ice bath again 🥶'], fight: ['locked in for this week 🔒', 'bus ride vibes 🎧'] };
+let sp; // v0.60.0: photo id picked for a snap (its caption follows the photo)
 export const SNAP_AURA = 1;
 
 // After your team's game (C.finishGame entry).
@@ -193,7 +193,7 @@ export function afterGame(L, e) {
     const streaky = mates.filter((x) => streakOf(ph, `snap-${x.pid}`));
     const m = streaky.length && rand() < 0.5 ? pick(streaky) : pick(mates);
     const type = pick(['train', 'eat', 'off', 'fight']);
-    if (m) snap(ph, { from: m.name, cid: m.cid, key: `snap-${m.pid}`, photo: pickPhoto(ph, type, rand), caption: pick(SNAPS[type]), when: e.week ? `Week ${e.week}` : '' });
+    if (m) snap(ph, { from: m.name, cid: m.cid, key: `snap-${m.pid}`, photo: (sp = pickPhoto(ph, type, rand)), caption: captionFor(sp, 'snap', rand), when: e.week ? `Week ${e.week}` : '' });
   }
   // Your agent: a sponsor calls after a breakout night, or now and then.
   const hasOffer = ph.threads.some((t) => t.key === 'agent' && t.pending);

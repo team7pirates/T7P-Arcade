@@ -35,6 +35,42 @@ export function pickPhoto(ph, type, rand = Math.random) {
 }
 export const photoUrl = (id) => `art/lenz/${id}.webp`;
 
+// v0.60.0: captions that match the photo (a "fit check" over a gym floor read
+// wrong). lenz = a public post, snap = a quick snap to a teammate or coach.
+const CAPS = {
+  gloves: { lenz: ['New gloves, same hunger. 🥊', 'Wrapped up and ready. 💪'], snap: ['new gloves who dis 🥊', 'gloves on. gym time 💪'] },
+  dumbbells: { lenz: ['Early session. No days off. 💪', 'Heavy day. Felt good.'], snap: ['leg day. pray for me 😩', 'gym at 6am, who\'s coming'] },
+  jumprope: { lenz: ['Footwork first. Always.', 'Ten rounds on the rope. 🔁'], snap: ['rope til the legs quit 😮‍💨', 'footwork drills again 🔁'] },
+  shoes: { lenz: ['Morning miles. 🌅', 'Roadwork before the sun.'], snap: ['5am run. send help 🏃', 'morning miles done ✅'] },
+  dojo: { lenz: ['Getting better quietly.', 'Back to basics in the dojo. 🥋'], snap: ['extra reps after practice 💪', 'dojo all day 🥋'] },
+  ramen: { lenz: ['Refuel day. 🍜', 'Best ramen in the league. Fight me.'], snap: ['ramen run 🍜 you in?', 'refuel 🍜'] },
+  burger: { lenz: ['Cheat meal earned. Don\'t tell the trainer. 🍔', 'One burger never hurt anybody.'], snap: ['cheat meal. tell no one 🍔', 'don\'t tell the trainer 🍔'] },
+  cake: { lenz: ['Cheat day. 🍰', 'Celebrating the small wins.'], snap: ['cake for the squad 🍰', 'cheat day 🍰 no regrets'] },
+  feast: { lenz: ['Team dinner. Coach is paying.', 'Family dinner with the squad. 🍽️'], snap: ['team dinner >>> 🍽️', 'squad dinner, where you at'] },
+  nightmarket: { lenz: ['Night market run with the team. 🏮', 'Street food tour.'], snap: ['night market haul 🏮', 'street food night 🍢'] },
+  arenafloor: { lenz: ['Game week. 🔒', 'This floor owes me nothing. I take it.'], snap: ['walked the floor early 🔒', 'arena\'s empty. not for long'] },
+  tunnel: { lenz: ['Walking in like it\'s already won.', 'Tunnel walk. Locked in. 🔒'], snap: ['tunnel walk 🔥', 'about to walk out 🔒'] },
+  locker: { lenz: ['Locked in for this week. 🔒', 'Locker room was loud tonight.'], snap: ['pre-game fit check 🔥', 'locker room vibes 🎧'] },
+  neoncity: { lenz: ['City lights before the big one. 🌃', 'Clearing my head downtown.'], snap: ['downtown night drive 🌃', 'bus ride vibes 🎧'] },
+  elevator: { lenz: ['Going up. 📈', 'Every floor, a new level.'], snap: ['elevator selfie before the fight 🔒', 'going up 📈'] },
+  confetti: { lenz: ['That one felt good. 🎉', 'Confetti looks good on us.'], snap: ['we did that 🎉', 'confetti everywhere lol'] },
+  trophy: { lenz: ['Hardware. 🏆', 'Worth every early morning.'], snap: ['look what we got 🏆', 'trophy pic 🏆'] },
+  medal: { lenz: ['Earned, not given. 🏅', 'Another one for the collection.'], snap: ['medal check 🏅', 'shiny 🏅'] },
+  pressroom: { lenz: ['Said what I said. 🎤', 'Press room after the win.'], snap: ['press conference done 🎤', 'mic check 🎤'] },
+  towertop: { lenz: ['View from the top. 📸', 'Top of the tower, top of the league.'], snap: ['view from up here 🌇', 'top of the tower 📸'] },
+  couch: { lenz: ['Day off. Back at it tomorrow.', 'Recovery day. Phone on silent.'], snap: ['recovery day. don\'t call me 😴', 'couch mode 😴'] },
+  beach: { lenz: ['Rest is part of the work. 🌅', 'Sunset reset.'], snap: ['off day views 🌅', 'beach day 🏖️'] },
+  coffee: { lenz: ['Slow morning. ☕', 'Coffee and film.'], snap: ['coffee before film ☕', 'morning fuel ☕'] },
+  rooftop: { lenz: ['Rooftop reset. 🌆', 'Clear head, full tank.'], snap: ['rooftop chill 🌆', 'off day up top'] },
+  hotspring: { lenz: ['Hot spring recovery. ♨️', 'Body feels brand new.'], snap: ['look at this hot spring ♨️', 'recovery 101 ♨️'] },
+  'grail-trophy': { lenz: ['Champions. 🏆', 'The Grail is home.'], snap: ['WE GOT THE GRAIL 🏆', 'champions 🏆🏆'] },
+  'gpt-trophy': { lenz: ['League GPT. Grateful. 🙏', 'Best in the league.'], snap: ['GPT 🏆 we did it', 'awards night 🙏'] },
+};
+export function captionFor(id, kind = 'lenz', rand = Math.random) {
+  const list = CAPS[id]?.[kind] || CAPS[id]?.lenz;
+  return list ? list[Math.floor(rand() * list.length)] : '';
+}
+
 export const SCENE_ART = [
   // { id: 'gym', file: 'gym.webp', loc: 'Tower Gym' },
 ];

@@ -15,9 +15,14 @@ export function thread(ph, who) {
   else { ph.threads = [t, ...ph.threads.filter((x) => x !== t)]; if (who.icon) t.icon = who.icon; }
   return t;
 }
+// v0.60.0: the phone listens for new notifications, so the badge and the
+// pop-up show up right away in every mode (My Career never pinged before).
+const noteListeners = new Set();
+export const onNote = (f) => { noteListeners.add(f); return () => noteListeners.delete(f); };
 export function note(ph, title, text, app, key = null) {
   ph.notes.unshift({ id: ph.seq++, title, text, app, key });
   ph.notes = ph.notes.slice(0, 6);
+  noteListeners.forEach((f) => { try { f(ph); } catch { /* ignore */ } });
 }
 export function say(ph, who, text, extra = {}) {
   const t = thread(ph, who);
@@ -104,6 +109,12 @@ export function snap(ph, s) {
     if (prev && !prev.back) ph.streaks[s.key].n = 0;
   }
   const x = { id: ph.seq++, seen: false, ...s };
+  // v0.60.0: one entry per person (their latest snap), not a new row each week.
+  if (s.key) {
+    const old = ph.snaps.filter((y) => y.key === s.key);
+    x.total = old.reduce((n, y) => Math.max(n, y.total || 1), 0) + 1;
+    ph.snaps = ph.snaps.filter((y) => y.key !== s.key);
+  }
   ph.snaps.unshift(x);
   ph.snaps = ph.snaps.filter((y, i) => !y.seen || i < 30).slice(0, 30);
   note(ph, `👻 ${x.from}`, 'sent you a snap', 'boo');

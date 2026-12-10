@@ -90,14 +90,14 @@ export async function render() {
   const phone = createPhone({
     apps: ['messages', 'chirp', 'lenz', 'boo', 'news', 'calendar', 'wallet', 'photos', 'settings'],
     shortcutWhere: 'My Career',
-    mode: 'dynasty',
+    mode: 'career', // v0.60.0: player-to-player quick texts (was Dynasty's coach lines)
     me: () => ({ name: L ? C.me(L).name : 'You', cid: L ? C.me(L).cid : null }),
     news: () => (L?.news || []).slice(0, 30).map((n) => ({ src: `${n.kind || 'AFL'} · ${n.week ? `WEEK ${n.week}` : `SEASON ${L.season}`}`, title: n.title, text: n.text })),
     calendar: () => careerCalendar(),
     aiSetting: () => (live() ? `The player is ${C.me(L).name}, a ${C.me(L).role} on ${C.myTeam(L).name} in the Anime Fighting League (season ${C.me(L).career} of their career, ${L.phase === 'season' ? `week ${L.week}` : L.phase}). They are a fighter, not a coach.` : ''),
     contacts: () => (live() ? C.myTeam(L).roster.map((pid) => L.players[pid]).filter((x) => x && !x.me).map((x) => ({ key: `p-${x.pid}`, name: x.name, cid: x.cid ?? null, kind: 'player' })) : []),
     wallet: () => careerWallet(),
-    getPhone: () => (live() ? CP.phoneOf(L) : null),
+    getPhone: () => { if (!live()) return null; const ph = CP.phoneOf(L); ph.bondClock = `${L.season}:${L.phase}:${L.week}`; return ph; },
     onPostReply: (id, optionId) => { if (!L) return null; const t = LF.replyCallout(L, CP.phoneOf(L), id, optionId); save(); if (root.querySelector('.mc-card')) drawHub(); return t; }, // v0.57.0
     save: () => save(),
     getKey: () => L?.career?.phoneKey || 'p',

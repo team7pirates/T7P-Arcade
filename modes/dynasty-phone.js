@@ -23,7 +23,7 @@ import * as O from './dynasty-off.js';
 import { basePhone, pick, fresh, fillIn, say, mine, back, sys, note, trim, chirp, lenzPost, snap, answerPost } from '../core/phone-core.js';
 import * as D from '../core/phone-dating.js';
 import * as T from './dynasty-tamper.js';
-import { pickPhoto } from '../core/phone-scenes.js';
+import { pickPhoto, captionFor } from '../core/phone-scenes.js';
 import { streakOf } from '../core/phone-core.js';
 
 export const CHAT_BOOST = 3;
@@ -225,17 +225,23 @@ const FAN_LOVE = ['Been rocking with {tag} since day one 💜', '{tag} got the b
 const FAN_HATE = ['{tag} are a one-season wonder.', 'Can\'t wait for {tag} to fall off.', '{tag} fans are the loudest and the wrongest.', 'Lucky. Every. Week. {tag}'];
 const HYPE_FANS = ['Love you all. See you at the next one. 💜', 'This team plays for you. Keep showing up.', 'Best fans in the AFL. Simple as that.'];
 const CLAP_BACK = ['Check the standings and get back to me.', 'Save this post. You\'ll want to delete it later.', 'Keep watching. I know you will.'];
+// v0.60.0: a hater gets hater answers; a fan gets fan answers (thanking a
+// hater read wrong).
+const LAUGH_HATER = ['😂 Appreciate the views.', 'One-season wonder? Count again.', 'Noted. See you after the next win. 😂'];
+const PUMP_FANS = ['Get loud next game. We feed off it. 🔊', 'Bring a friend next home game. Let\'s fill it up. 🔊', 'Run it back with us. 🔊'];
+const REPLY_FX = {
+  hype: { stat: 'aura', fol: 120, back: ['!!! 😭💜', 'COACH NOTICED ME 😭', 'framing this reply 💜'] },
+  pump: { stat: 'chaos', fol: 90, back: ['LET\'S GOOO 🔊', 'say less 🔊🔊', 'I\'ll be the loudest one there'] },
+  laugh: { stat: 'aura', fol: 100, back: ['whatever 🙄', 'we\'ll see 🙄', 'enjoy it while it lasts'] },
+  clap: { stat: 'chaos', fol: 60, back: ['ok coach chill 💀', 'touched a nerve huh 😂', 'screenshot taken 📸'] },
+  ignore: { stat: null, fol: 0, back: null },
+};
 // v0.35.0: posts only on big moments, at most one from your team a week.
 const LENZ_BIG = { playoff: ['Playoff win. Survive and advance. 📸', 'One step closer to the Grail. 🏆', 'Playoff nights hit different.'],
   upset: ['Nobody picked us. We noticed. 🤫', 'Upset? Not to us. ✅', 'Tell the power rankings to update. 📈'],
   streak: ['{n} straight. Don\'t wake us up. 🔥', 'Win streak: {n}. Locker room was loud tonight.', '{n} in a row. Statement. 💯'] };
-const LENZ_DAY = { train: ['Early session. No days off. 💪', 'Film, then the gym. Repeat.', 'Getting better quietly.'],
-  eat: ['Refuel day. 🍜', 'Team dinner. Coach is paying.', 'Cheat meal earned. Don\'t tell the trainer.'],
-  off: ['Recovery day. Phone on silent. 🌅', 'Rest is part of the work.', 'Day off. Back at it tomorrow.'],
-  fight: ['Locked in for this week. 🔒', 'Walking in like it\'s already won.', 'Game week.'] };
-// v0.36.0: snaps come with a real photo of what they're doing.
-const SNAP_SQUAD = { off: ['coach look at this ice bath 🥶', 'recovery day. don\'t call me 😴', 'off day views 🌅'], train: ['film room then gym. again 😴', 'gym at 6am, who\'s coming', 'extra reps after practice 💪'],
-  fight: ['pre-game fit check 🔥', 'we locked in coach 🔒', 'bus ride vibes 🎧'], eat: ['team dinner >>> 🍜', 'cheat meal. tell no one 🍔', 'refuel 🍰'] };
+// v0.36.0: snaps come with a real photo; v0.60.0: the caption follows the photo (captionFor).
+let lz; let sp; // v0.60.0: photo ids picked for posts (captions follow the photo)
 export const SNAP_STREAK_AURA = 1; // v0.36.0: a 3+ snap streak: +1 Aura next game per snap back
 const tagOf = (t) => `@${t.abbr}AFL`;
 function socialAfterGame(L, g) {
@@ -268,16 +274,20 @@ function socialAfterGame(L, g) {
       if (p) {
         ph.lenzWeek = wk;
         const type = pick(['train', 'train', 'eat', 'off', 'fight'], rand);
-        lenzPost(ph, { who: p.name, cid: p.cid, photo: pickPhoto(ph, type, rand), caption: pick(LENZ_DAY[type], rand), likes: Math.round(ph.followers * (0.02 + rand() * 0.03)) + 30, when, verified: (p.ovr || p.power || 0) >= 85 });
+        lenzPost(ph, { who: p.name, cid: p.cid, photo: (lz = pickPhoto(ph, type, rand)), caption: captionFor(lz, 'lenz', rand), likes: Math.round(ph.followers * (0.02 + rand() * 0.03)) + 30, when, verified: (p.ovr || p.power || 0) >= 85 });
       }
     }
     // One fan @s you directly.
     if (rand() < 0.7) {
       const hater = !won ? rand() < 0.7 : rand() < 0.35;
       const p = chirp(ph, { who: pick(FAN_HANDLES, rand), text: fillIn(line(L, hater ? FAN_HATE : FAN_LOVE), v), likes: 5 + Math.floor(rand() * 200), when, mention: true, hater });
-      p.pending = { type: 'fan', season: L.season, week: R.gameWeek(L), options: [
-        { id: 'hype', tone: 'hype', text: line(L, HYPE_FANS), hint: '+1 Aura for your fighters next game' },
+      p.pending = { type: hater ? 'hater' : 'fan', season: L.season, week: R.gameWeek(L), options: hater ? [
+        { id: 'laugh', tone: 'funny', text: line(L, LAUGH_HATER), hint: '+1 Aura for your fighters next game' },
         { id: 'clap', tone: 'hostile', text: line(L, CLAP_BACK), hint: '+1 Chaos next game' },
+        { id: 'ignore', tone: 'decline', text: 'Ignore it.', hint: 'Nothing happens' },
+      ] : [
+        { id: 'hype', tone: 'hype', text: line(L, HYPE_FANS), hint: '+1 Aura for your fighters next game' },
+        { id: 'pump', tone: 'hype', text: line(L, PUMP_FANS), hint: '+1 Chaos next game' },
       ] };
     }
   } else if (rand() < 0.5) chirp(ph, { who: pick(FAN_HANDLES, rand), text: line(L, NEUTRAL), likes: 20 + Math.floor(rand() * 400), when });
@@ -290,7 +300,7 @@ function socialAfterGame(L, g) {
     const streaky = ps.filter((p) => streakOf(ph, `snap-${p.pid}`));
     const p = streaky.length && rand() < 0.5 ? pick(streaky, rand) : ps.length ? pick(ps, rand) : null;
     const type = pick(['off', 'train', 'fight', 'eat'], rand);
-    if (p) snap(ph, { from: p.name, cid: p.cid, key: `snap-${p.pid}`, photo: pickPhoto(ph, type, rand), caption: pick(SNAP_SQUAD[type], rand), when });
+    if (p) snap(ph, { from: p.name, cid: p.cid, key: `snap-${p.pid}`, photo: (sp = pickPhoto(ph, type, rand)), caption: captionFor(sp, 'snap', rand), when });
   }
   // Old mentions you didn't answer close after a week.
   for (const x of ph.feed || []) if (x.pending && (x.pending.season !== L.season || x.pending.week < R.gameWeek(L))) x.pending = null;
@@ -301,11 +311,12 @@ export function replyPost(L, id, optionId) {
   if (!p || !p.pending) return null;
   const o = p.pending.options.find((x) => x.id === optionId);
   if (!o) return null;
-  const stat = o.id === 'hype' ? 'aura' : 'chaos';
-  addBoost(L, stat, 1);
-  ph.followers += o.id === 'hype' ? 120 : 60;
-  answerPost(ph, id, o.text, o.id === 'hype' ? '!!! 😭💜' : 'ok coach chill 💀', p.who);
-  return `+1 ${stat[0].toUpperCase()}${stat.slice(1)} next game.`;
+  const fx = REPLY_FX[o.id] || REPLY_FX.clap;
+  if (!fx.stat) { p.pending = null; return null; }
+  addBoost(L, fx.stat, 1);
+  ph.followers += fx.fol;
+  answerPost(ph, id, o.text, fx.back[Math.floor(Math.random() * fx.back.length)], p.who);
+  return `+1 ${fx.stat[0].toUpperCase()}${fx.stat.slice(1)} next game.`;
 }
 
 // ---------- After each week (hooked into endWeek) ----------

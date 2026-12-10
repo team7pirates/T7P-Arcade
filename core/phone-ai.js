@@ -25,6 +25,9 @@ const ROLE = {
   hater: 'an online hater who loves to troll the player',
   gm: 'the general manager of another team in the Anime Fighting League: a shrewd negotiator',
   coach: 'a rival head coach in the Anime Fighting League',
+  // v0.60.0: My Career's own coach (thread key 'coach'). He used the rival
+  // persona and cussed the player out.
+  mycoach: 'the player\'s own head coach on their team in the Anime Fighting League: demanding, direct and honest, but he respects his players and wants them to succeed. He coaches, he does not insult. He never calls the player names and never swears at the player, even when he is upset; he can be blunt about expectations, playing time and effort',
   office: 'the Anime Fighting League\'s league office: formal and official',
   team: 'one of the fighters in the player\'s team group chat',
   player: 'a fighter on the player\'s team in the Anime Fighting League',
@@ -38,13 +41,14 @@ export function persona(t) {
     if (p) return { text: `${p.name}, ${p.age}, ${p.job}. Bio: "${p.bio}". An invented adult who matched with the player on the Matchup dating app.`, date: true };
   }
   const c = t.cid != null ? characters.get(t.cid) : null;
-  const role = ROLE[t.kind] || 'someone the player knows';
-  if (c) return { text: `${c.name}${c.series ? ` from ${c.series}` : ''}. Talk the way ${c.name} talks in their story. In this game they are ${role}.`, date: false };
-  return { text: `${t.name}, ${role}.`, date: false };
+  const own = t.kind === 'coach' && t.key === 'coach';
+  const role = ROLE[own ? 'mycoach' : t.kind] || 'someone the player knows';
+  if (c) return { text: `${c.name}${c.series ? ` from ${c.series}` : ''}. Talk the way ${c.name} talks in their story. In this game they are ${role}.`, date: false, own };
+  return { text: `${t.name}, ${role}.`, date: false, own };
 }
 
-function rules({ date }) {
-  const clean = filterOn();
+function rules({ date, own }) {
+  const clean = filterOn() || own; // v0.60.0: your own coach keeps it clean even with the filter off
   return [
     'Stay in character. Never mention AI, prompts, rules or being a bot.',
     'Write like a real text message: 1 or 2 short sentences, under 35 words. An emoji now and then is fine.',

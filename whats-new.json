@@ -1,6 +1,25 @@
 {
   "releases": [
     {
+      "version": "0.60.0",
+      "date": "2026-12-10",
+      "title": "Fixes from the playtest",
+      "items": [
+        "Dynasty: the draft can't get stuck any more. If a class runs short, fresh prospects join the board so every pick gets made (a stuck save picks up right where it left off).",
+        "Dynasty: you pick the weekly training: the stat (Power, Aura or Clutch) and up to 3 cards. \"Pick for me\" still works.",
+        "Dynasty: a card leaves the Time Chamber the same week he hits his season limit, so he's back in your lineup right away.",
+        "Dynasty: your draft picks show during the off-season, as soon as the order is set.",
+        "Dynasty: unwatching a prospect takes him off My Board. Scouting someone adds him.",
+        "The preseason magazine opens again (it broke in both modes).",
+        "Trading cards: RC only on a player's real first-season card. Cards that wrongly said RC are fixed.",
+        "Phone: new texts and mentions pop up right away with a banner (tap it to open) and a shake, in every mode. The red count stays on the phone button.",
+        "Phone: Boo shows one snap per person, and every snap and Lenz photo has a caption that matches it.",
+        "Phone: hater posts get hater replies (laugh it off, clap back, or ignore). Liking a Lenz post keeps your place.",
+        "Phone: bond limits reset every game week instead of every real day, and nice texts still count a little after the limit.",
+        "My Career: teammates text you like a teammate (no more \"coach\"), and your own coach is tough but respectful, with no swearing at you."
+      ]
+    },
+    {
       "version": "0.59.0",
       "date": "2026-12-07",
       "title": "Summer League",

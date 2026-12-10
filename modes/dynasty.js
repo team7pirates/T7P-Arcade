@@ -124,7 +124,7 @@ export async function render() {
     aiSetting: () => (L?.user ? `The player is ${L.user.coach || 'the head coach'}, head coach of ${me().name} in the Anime Fighting League. Season ${L.season}, ${L.phase === 'season' ? `week ${L.week}` : L.phase}, record ${me().w}-${me().l}.` : ''),
     contacts: () => (L?.user ? me().roster.map((pid) => L.players[pid]).filter(Boolean).concat(T.targets(L)).map((p) => ({ key: `p-${p.pid}`, name: p.name, cid: p.cid ?? null, kind: 'player' })) : []),
     wallet: () => dynastyWallet(),
-    getPhone: () => (L && L.user ? DP.ensure(L) : null),
+    getPhone: () => { if (!L || !L.user) return null; const ph = DP.ensure(L); ph.bondClock = `${L.season}:${L.phase}:${R.gameWeek(L)}`; return ph; },
     save: () => save(),
     getKey: () => L?.user?.phoneKey || 'p',
     setKey: (k) => { if (L?.user) { L.user.phoneKey = k; save(); } },
@@ -538,7 +538,7 @@ export async function render() {
   }
   function draftRoom(view) {
     let list = O.draftBoard(L);
-    if (view === 'mine') list = list.filter((p) => p.watch || p.scout > 0);
+    if (view === 'mine') list = list.filter((p) => p.watch);
     list = list.slice().sort((a, b) => (a.stock || 99) - (b.stock || 99) || b.stars - a.stars).slice(0, 8);
     if (!list.length) return h('p', { class: 'caption muted dy-pad' }, view === 'mine' ? 'Nobody on your board yet. Watch or scout prospects in the Draft tab.' : 'The draft class arrives with the new season.');
     return h('table', { class: 'dy-table' },
@@ -861,7 +861,7 @@ export async function render() {
         } }, `Upgrade · ${nx.cost} cap`) : h('span', { class: 'caption gold' }, 'MAX LEVEL')),
       h('p', { class: 'caption muted' }, `Train bench cards in season. Each week inside they bank skill points (young cards faster, more with a veteran mentor at their role) and the Chamber raises their max so the points turn into Power. Cards inside can't play, gain fatigue and have a ${Math.round(CH.INJURY * 100)}% chance a week of getting hurt. Up to ${inf.cap} Chamber points per card each season.`),
       h('div', { class: 'dy-ch-slots' }, slots),
-      last && last.out.length ? h('p', { class: 'caption' }, `Last week: ${last.out.map((o) => `${L.players[o.pid].name} ${o.hurt ? `got hurt (${o.hurt} wk)` : o.maxed ? 'hit the limit' : o.pts ? `+${o.pts} SP` : 'trained'}`).join(' · ')}`) : null);
+      last && last.out.length ? h('p', { class: 'caption' }, `Last week: ${last.out.map((o) => `${L.players[o.pid].name} ${o.hurt ? `got hurt (${o.hurt} wk)` : o.maxed ? 'hit the limit' : o.full ? `+${o.pts} SP, hit the limit and is back in your lineup` : o.pts ? `+${o.pts} SP` : 'trained'}`).join(' · ')}`) : null);
   }
 
   function chamberSheet() {
@@ -1177,7 +1177,7 @@ export async function render() {
   function boardList(mode) {
     const onClock = mode === 'pick' && O.onTheClock(L) === L.user.team;
     let list = O.draftBoard(L);
-    if (board.view === 'mine') list = list.filter((p) => p.watch || p.scout > 0);
+    if (board.view === 'mine') list = list.filter((p) => p.watch);
     if (board.world) list = list.filter((p) => p.series === board.world);
     if (board.role) list = list.filter((p) => p.role === board.role);
     if (!list.length) return h('p', { class: 'body-text dy-board-empty' }, board.view === 'mine' ? 'Your board is empty. Tap ☆ Watch on a prospect to keep track of them, or scout them.' : 'No prospects match.');
@@ -1205,7 +1205,7 @@ export async function render() {
   }
 
   function boardFilters() {
-    const mine = O.draftBoard(L).filter((p) => p.watch || p.scout > 0).length;
+    const mine = O.draftBoard(L).filter((p) => p.watch).length;
     return h('div', { class: 'dy-board-tools' },
       h('div', { class: 'dy-subtabs', role: 'tablist', 'aria-label': 'Draft board view' },
         [['all', `ALL PROSPECTS (${O.draftBoard(L).length})`], ['mine', `MY BOARD (${mine})`]].map(([id, label]) => h('button', { class: `dy-subtab${board.view === id ? ' is-on' : ''}`, role: 'tab', 'aria-selected': board.view === id ? 'true' : 'false', onClick: () => { board.view = id; redrawBoard(); } }, label))),
@@ -1315,8 +1315,8 @@ export async function render() {
   }
 
   function prospectList(list, mode) {
-    const mineCount = O.draftBoard(L).filter((p) => p.watch || p.scout > 0).length;
-    let show = room.tab === 'mine' ? list.filter((p) => p.watch || p.scout > 0) : list;
+    const mineCount = O.draftBoard(L).filter((p) => p.watch).length;
+    let show = room.tab === 'mine' ? list.filter((p) => p.watch) : list;
     if (room.region) show = show.filter((p) => MAP.regionOf(p.series) === room.region);
     show = show.slice().sort(byBoard);
     return h('div', { class: 'dy-room-list' },
@@ -1412,7 +1412,7 @@ export async function render() {
   }
 
   async function draftPlayer(p) {
-    const ok = await confirmSheet({ title: `DRAFT ${p.name.toUpperCase()}?`, message: `${p.role} from ${p.series}. Rookie deal: 3 seasons.`, confirmLabel: 'Draft' });
+    const ok = await confirmSheet({ title: `DRAFT ${p.name.toUpperCase()}?`, message: `${p.role} from ${p.series}. Rookie deal: ${L.off.pick >= (L.off.r1 || 32) ? '2 seasons' : '3 seasons'}.`, confirmLabel: 'Draft' });
     if (!ok) return;
     if (!O.makePick(L, L.user.team, p.pid)) { toast(`You already have ${R.MAX_PER_SERIES} from ${p.series}.`); return; }
     sfx.play('pick');
@@ -1428,10 +1428,20 @@ export async function render() {
     drawOff();
   }
 
+  // v0.60.0: your draft slots show as soon as the playoffs end.
+  function draftSlotsLine() {
+    if (!L.off || ['draft', 'fa', 'ready'].includes(L.off.step)) return null;
+    const d = O.myDraftSlots(L); if (!d) return null;
+    if (d.forfeit) return h('p', { class: 'caption loss dy-slots' }, '📋 You lost your draft pick this year.');
+    const r1 = d.r1Owner !== L.user.team ? `Round 1 No. ${d.r1} (traded to ${L.teams[d.r1Owner].name})` : `Round 1 No. ${d.r1}`;
+    const extra = d.extra.length ? ` · plus Round 1 No. ${d.extra.join(', No. ')} from trades` : '';
+    return h('p', { class: 'caption gold dy-slots' }, `📋 Your draft picks: ${r1} · Round 2 No. ${d.r2}${extra}`);
+  }
   function offFrame(title, body, next) {
     stopTimers();
     fill(root, header(`OFF-SEASON · ${title}`, () => { save(); tab = 'league'; drawHub(); }),
       h('div', { class: 'dy-wrap' }, offSteps(),
+        draftSlotsLine(),
         O.tradeOpen(L) ? h('div', { class: 'dy-off-trade' }, h('span', { class: 'caption' }, '🔁 Trades are open until draft day.'),
           h('button', { class: 'btn btn-secondary btn-sm', onClick: () => { save(); tab = 'office'; drawHub(); } }, 'Make a trade')) : null,
         body, next || null));
@@ -1666,7 +1676,7 @@ export async function render() {
     const o = L.off; const t = me();
     const myPicks = o.order.map((x, k) => (x === t.i ? k : -1)).filter((k) => k >= 0);
     const left = () => myPicks.filter((k) => k >= o.pick);
-    if (O.onTheClock(L) != null && O.onTheClock(L) !== t.i && left().length) { O.simDraft(L, true); }
+    if (O.onTheClock(L) != null && (O.onTheClock(L) !== t.i || !O.userCanPick(L)) && left().length) { O.simDraft(L, true); save(); }
     const clock = O.onTheClock(L);
     const mine = clock === t.i;
     const myPick = myPicks.length ? myPicks[0] : -1;
@@ -1679,6 +1689,7 @@ export async function render() {
         myPick < 0 ? h('p', { class: 'body-text loss' }, t.forfeitPick ? (t.forfeitWhy === 'tampering' ? 'You lost your pick: caught tampering.' : 'You lost your pick: over the soft cap two seasons running.') : 'You traded your pick away.')
           : h('p', { class: 'caption muted' }, `Your pick${myPicks.length > 1 ? 's' : ''}: ${myPicks.map((k) => `Round ${O.roundOfPick(L, k)} No. ${O.pickInRound(L, k)}${o.from && o.from[k] !== t.i ? ` (from ${team(o.from[k]).abbr})` : ''}`).join(', ')}. Two rounds. First-round deals run 3 seasons; second-rounders sign for ${O.R2_DEAL.per} a season for ${O.R2_DEAL.years}.`),
         done ? null : strip,
+        (o.passed || []).some((k) => o.order[k] === t.i) ? h('p', { class: 'caption gold' }, 'The board ran dry before one of your picks, so it went unused. Undrafted prospects head to free agency.') : null,
         needsRow(t, 'YOUR NEEDS'),
         !done && !mine ? needsRow(team(clock), `${team(clock).abbr} NEEDS`) : null,
         h('p', { class: 'caption muted' }, `Scouting points left: ${L.user.scoutPts || 0}. You can still scout now.`)),
@@ -2254,12 +2265,33 @@ export async function render() {
       }))));
   }
 
-  // v0.36.0: Train this week (one random stat, 3 random cards).
+  // v0.60.0: you pick the stat and up to 3 cards (or let it pick for you).
+  function trainSheet() {
+    const STAT = { power: 'Power', aura: 'Aura', clutch: 'Clutch' };
+    let stat = 'power'; const chosen = new Set();
+    const pool = R.trainPool(L).sort((a, b) => b.power - a.power);
+    const box = h('div', { class: 'dy-trainsheet' });
+    const go = async (auto) => {
+      const r = auto ? R.trainWeek(L) : R.trainWeek(L, Math.random, { stat, pids: [...chosen] });
+      s.close(); if (!r) return; sfx.play('correct'); await save();
+      toast(`Training: ${r.out.map((x) => `${x.name} +1 ${STAT[x.stat]}`).join(' · ')}`); drawHub();
+    };
+    const draw = () => fill(box,
+      h('p', { class: 'caption muted' }, `Pick a stat and up to ${R.TRAIN_CARDS} cards. Empty spots are filled at random. A card at his Power max gets Aura instead.`),
+      h('div', { class: 'btn-row' }, R.TRAIN_STATS.map((k) => h('button', { class: `btn btn-sm ${stat === k ? 'btn-primary' : 'btn-secondary'}`, 'aria-pressed': stat === k ? 'true' : 'false', onClick: () => { stat = k; draw(); } }, STAT[k]))),
+      h('ul', { class: 'dy-mini-roster' }, pool.map((p) => h('li', {},
+        h('button', { class: `btn btn-sm ${chosen.has(p.pid) ? 'btn-primary' : 'btn-secondary'}`, 'aria-pressed': chosen.has(p.pid) ? 'true' : 'false', disabled: !chosen.has(p.pid) && chosen.size >= R.TRAIN_CARDS, onClick: () => { if (chosen.has(p.pid)) chosen.delete(p.pid); else chosen.add(p.pid); draw(); } }, chosen.has(p.pid) ? '✓' : '+'),
+        pAvatar(p), h('span', {}, p.name), h('span', { class: `caption ${ROLE_CLASS(p.role)}` }, p.role),
+        h('span', { class: 'dy-num' }, `${STAT[stat].slice(0, 3).toUpperCase()} ${stat === 'power' ? p.power : p[stat] || 0}`)))),
+      h('div', { class: 'btn-row' },
+        h('button', { class: 'btn btn-secondary', onClick: () => go(true) }, 'Pick for me'),
+        h('button', { class: 'btn btn-primary', onClick: () => go(false) }, `Train ${STAT[stat]}`)));
+    draw();
+    const s = sheet({ title: 'TRAIN THIS WEEK', wide: true, content: box });
+  }
+  // v0.36.0: Train this week.
   function trainRow() {
-    if (R.canTrain(L)) return h('button', { class: 'btn btn-secondary btn-wide dy-train', onClick: async () => {
-      const r = R.trainWeek(L); if (!r) return; sfx.play('correct'); await save();
-      toast(`Training: ${r.out.map((x) => `${x.name} +1 ${x.stat === 'power' ? 'Power' : x.stat === 'aura' ? 'Aura' : 'Clutch'}`).join(' · ')}`); drawHub();
-    } }, '🏋️ Train this week');
+    if (R.canTrain(L)) return h('button', { class: 'btn btn-secondary btn-wide dy-train', onClick: trainSheet }, '🏋️ Train this week');
     const t = L.user.lastTrain;
     if (!t || t.key !== R.trainKey(L)) return null;
     return h('p', { class: 'dy-boost is-train' }, `🏋️ TRAINED THIS WEEK: ${t.out.map((x) => `${x.name.split(' ')[0]} +1 ${x.stat.toUpperCase()}`).join(' · ')}`);

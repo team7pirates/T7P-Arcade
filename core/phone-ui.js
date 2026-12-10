@@ -19,7 +19,7 @@ import { h, fill, avatar, pushBack } from './ui.js';
 import { characters } from './characters.js';
 import { sfx } from './sfx.js';
 import { profile } from './profile.js';
-import { markRead, openSnap, pendingMentions, newSnaps, thread as threadFor, pick, mentionBadge, snapBadge, badgeTotal, hushMentions, hushSnaps, readAll, dismissNote, clearNotes, snapBack, streakOf, STREAK_BONUS } from './phone-core.js';
+import { onNote, markRead, openSnap, pendingMentions, newSnaps, thread as threadFor, pick, mentionBadge, snapBadge, badgeTotal, hushMentions, hushSnaps, readAll, dismissNote, clearNotes, snapBack, streakOf, STREAK_BONUS } from './phone-core.js';
 import * as D from './phone-dating.js';
 import { loadPrefs, getPrefs, setPrefs, wallpaperCss, lockWallpaper, shrinkImage, arrange, GRADIENTS, ARENAS, CLOCK_STYLES, CLOCK_COLORS, ICON_THEMES, FRAMES, SOUNDS, TEXT_SIZES, LOCKED } from './phone-prefs.js';
 import * as CS from './card-sets.js';
@@ -133,6 +133,13 @@ export function createPhone(opts) {
   const btn = h('button', { class: 'ph-open', 'aria-label': 'Open phone', onClick: () => { if (dragged) { dragged = false; return; } toggle(); } }, h('span', { 'aria-hidden': 'true' }, '📱'), h('span', { class: 'ph-open-text' }, 'Open phone'), badge);
   makeDraggable(btn, () => { dragged = true; });
   const toastEl = h('div', { class: 'ph-toast', role: 'status', 'aria-live': 'polite' });
+  // v0.60.0: tap the pop-up to open what it's about.
+  let pingNote = null;
+  toastEl.addEventListener('click', () => {
+    if (!pingNote || !toastEl.classList.contains('is-floating')) return;
+    const n = pingNote; pingNote = null; toastEl.classList.remove('is-on');
+    toggle(true); openNote(n);
+  });
   const foldBtn = h('button', { class: 'ph-fold', onClick: () => setFold(!folded) });
   const device = h('div', { class: 'ph-device' },
     h('span', { class: 'ph-side ph-side-vol', 'aria-hidden': 'true' }), h('span', { class: 'ph-side ph-side-pwr', 'aria-hidden': 'true' }),
@@ -344,7 +351,7 @@ export function createPhone(opts) {
     return { ok: true, line: opts.onReply(t.key, o.id) };
   }
   function bondNote(ph, t, d) {
-    if (!d) return capped(ph, t.key) ? 'Bond maxed for today.' : '';
+    if (!d) return capped(ph, t.key) ? (ph.bondClock ? 'Bond maxed for this week.' : 'Bond maxed for today.') : '';
     const lv = levelOf(bondOf(ph, t.key));
     return `Bond ${d > 0 ? '+' : ''}${d} (${lv[1]})`;
   }
@@ -408,7 +415,7 @@ export function createPhone(opts) {
     const quick = isDate(t) ? [{ tone: 'flirty', text: 'Thinking about you 😊' }, ...QK.filter((q) => q.tone !== 'hostile')] : QK;
     return h('div', { class: 'ph-composer is-quick' },
       h('div', { class: 'ph-quick' }, quick.map((q) => h('button', { class: `ph-qchip is-${q.tone}`, onClick: () => {
-        if (!useQuick(ph, t.key)) { flash(`${shortName(t.name)} is busy. Text again tomorrow.`); return; }
+        if (!useQuick(ph, t.key)) { flash(`${shortName(t.name)} is busy. Text again ${ph.bondClock ? 'next week' : 'tomorrow'}.`); return; }
         t.msgs.push({ from: 'me', text: q.text });
         const backs = q.tone === 'flirty' ? ['Same 😊', 'Stop it, you\'re sweet', 'Was just about to text you!'] : quickBackFor(opts.mode)[q.tone];
         t.msgs.push({ from: 'them', text: pick(backs, Math.random) });
@@ -738,7 +745,16 @@ export function createPhone(opts) {
         row('shortcut', '⌨️', 'Phone shortcut', keyLabel(opts.getKey()))));
   }
 
+  // v0.60.0: a redraw inside the same app keeps your place (liking a Lenz
+  // post used to jump back to the top).
   function draw() {
+    const was = screen.dataset.app;
+    const kept = [...screen.querySelectorAll('.ph-lenz, .ph-feed, .ph-list, .ph-news, .ph-deals, .ph-thread, .ph-scroll')].map((e) => [e.className, e.scrollTop]).filter((x) => x[1] > 0);
+    drawNow();
+    if (was !== app || !kept.length) return;
+    for (const [cls, y] of kept) { const e = screen.querySelector(`.${cls.trim().split(/\s+/).join('.')}`); if (e) e.scrollTop = y; }
+  }
+  function drawNow() {
     const ph = opts.getPhone();
     const pr = getPrefs();
     screen.style.background = '';
@@ -795,7 +811,15 @@ export function createPhone(opts) {
   loadPrefs();
   refreshBadge();
 
-  return {
+  // v0.60.0: anything new lands → badge, pop-up and a buzz, a moment later
+  // (a sim week can bring several at once; one pop-up covers them).
+  let pingTimer = null; let pendingPing = false;
+  const offNote = onNote((ph) => {
+    if (ph !== opts.getPhone()) return;
+    clearTimeout(pingTimer);
+    pingTimer = setTimeout(() => { if (!wrap.hidden) api.ping(); else pendingPing = true; }, 350);
+  });
+  const api = {
     toggle, refresh: () => { if (open) draw(); else refreshBadge(); }, flash,
     // Something new arrived: pop a banner and buzz.
     ping() {
@@ -805,13 +829,18 @@ export function createPhone(opts) {
         lastPinged = n.id;
         const pr = getPrefs();
         if (pr.vibrate) { try { navigator.vibrate?.(120); } catch { /* ignore */ } } else if (pr.sound !== 'silent') sfx.play(pr.sound);
-        flash(`📱 ${n.title}: ${pr.previews ? n.text : 'New message'}`);
+        const body = pr.previews ? String(n.text || '') : 'New message';
+        flash(`📱 ${n.title}: ${body.length > 90 ? `${body.slice(0, 88)}…` : body}`);
+        pingNote = n;
+        if (!open) { btn.classList.remove('is-ping'); void btn.offsetWidth; btn.classList.add('is-ping'); setTimeout(() => btn.classList.remove('is-ping'), 900); }
       }
       if (open) draw();
     },
     openThread(key) { toggle(true); go('thread', key); },
     openApp(id) { toggle(true); go(id); },
-    destroy() { document.removeEventListener('keydown', onKey); if (open) toggle(false); wrap.remove(); toastEl.remove(); document.documentElement.classList.remove('ph-is-open'); },
-    show(on) { wrap.hidden = !on; if (!on && open) toggle(false); },
+    destroy() { offNote(); clearTimeout(pingTimer); document.removeEventListener('keydown', onKey); if (open) toggle(false); wrap.remove(); toastEl.remove(); document.documentElement.classList.remove('ph-is-open'); },
+    // v0.60.0: coming back from a fight: show what arrived while it was hidden.
+    show(on) { wrap.hidden = !on; if (!on && open) toggle(false); if (on) { refreshBadge(); if (pendingPing) { pendingPing = false; setTimeout(() => api.ping(), 300); } } },
   };
+  return api;
 }

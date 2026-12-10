@@ -18,6 +18,7 @@ const roster = (L, t) => t.roster.map((pid) => L.players[pid]);
 export const seriesCount = (L, t, series, skip = []) => roster(L, t).filter((p) => p.series === series && !skip.includes(p.pid)).length;
 
 export const DRAFT_SIZE = 72; // v0.36.0: was 48; 2 rounds × 32 teams = 64 picks
+export const MIN_CLASS = 70;  // v0.60.0: a class is always topped up to at least this
 export const UPGRADES_PER_TEAM = 2;
 // v0.19.0 (Khalil): salary follows the growth speed, 1x / 2x / 3x.
 // Normal→Star doubles the cap hit; Star→Superstar is 1.5x more (3x the
@@ -101,10 +102,16 @@ export function buildDraftClass(L) {
   // Shuffle with the league stream.
   for (let i = faces.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [faces[i], faces[j]] = [faces[j], faces[i]]; }
   const pool = (L.headshots || []).filter((f) => !seen.has(f.cid));
-  while (faces.length < DRAFT_SIZE && pool.length) faces.push(pool.splice(Math.floor(rand() * pool.length), 1)[0]);
+  while (faces.length < DRAFT_SIZE && pool.length) { const f = pool.splice(Math.floor(rand() * pool.length), 1)[0]; if (seen.has(f.cid)) continue; seen.add(f.cid); faces.push(f); }
   // Thin year: borrow faces from veterans who are close to the end.
+  const faceOf = (v) => ({ cid: v.cid, series: v.series, franchise: v.franchise, portrait: v.portrait, role: v.role, second: v.second });
   const vets = Object.values(L.players).filter((p) => !p.retired && !p.prospect && !seen.has(p.cid) && p.careerLen && p.career >= p.careerLen - 1);
-  while (faces.length < 64 && vets.length) { const v = vets.splice(Math.floor(rand() * vets.length), 1)[0]; seen.add(v.cid); faces.push({ cid: v.cid, series: v.series, franchise: v.franchise, portrait: v.portrait, role: v.role, second: v.second }); }
+  while (faces.length < 64 && vets.length) { const v = vets.splice(Math.floor(rand() * vets.length), 1)[0]; seen.add(v.cid); faces.push(faceOf(v)); }
+  // v0.60.0: never come up short of the 64 picks (a short class froze the
+  // draft on the user's pick). Older retirees first, then any other face.
+  const fill = (list) => { while (faces.length < MIN_CLASS && list.length) { const v = list.splice(Math.floor(rand() * list.length), 1)[0]; if (seen.has(v.cid) || SECRET_CIDS.has(v.cid)) continue; seen.add(v.cid); faces.push(faceOf(v)); } };
+  if (faces.length < MIN_CLASS) fill(Object.values(L.players).filter((p) => p.retired && p.cid != null));
+  if (faces.length < MIN_CLASS) fill(Object.values(L.players).filter((p) => !p.retired && !p.prospect && !p.me && p.cid != null));
   const used = new Set(Object.values(L.players).map((p) => p.name));
   L.draftClass = faces.slice(0, DRAFT_SIZE).map((f) => {
     const p = makeProspect(L, f, rand, used);
@@ -221,6 +228,7 @@ export function scout(L, pid) {
   if (!p || !p.prospect || p.scout >= 2) return { ok: false, why: 'Nothing more to learn.' };
   if ((u.scoutPts || 0) < SCOUT_COST) return { ok: false, why: `Scouting costs ${SCOUT_COST} points. You get ${R.SCOUT_WEEKLY} a week.` };
   u.scoutPts -= SCOUT_COST; p.scout += 1;
+  if (p.scout === 1) p.watch = true; // v0.60.0: scouting puts him on My Board (unwatch takes him off)
   return { ok: true, level: p.scout };
 }
 
@@ -526,6 +534,28 @@ function aiUpgrades(L) {
 // picks sign cheap 2-season deals.
 export const DRAFT_ROUNDS = 2;
 export const R2_DEAL = { per: 1.2, years: 2 };
+// v0.60.0: the draft order, worst to best, worked out once the playoffs end.
+export function draftOrderBase(L) {
+  const last = L.history[0];
+  if (!last || !last.standings) return [];
+  const po = L.playoffs;
+  const out = po ? R.playoffLosers(po) : { playin: [], quarters: [], semis: [] };
+  const champ = last.champion; const runner = last.runnerUp;
+  const byRec = (list) => last.standings.map((s) => s.i).filter((i) => list.includes(i)).reverse();
+  const done = new Set([champ, runner, ...out.playin, ...out.quarters, ...out.semis]);
+  const rest = last.standings.map((s) => s.i).filter((i) => !done.has(i)).reverse();
+  return [...rest, ...byRec(out.playin), ...byRec(out.quarters), ...byRec(out.semis), runner, champ].filter((i) => i != null);
+}
+// Your picks before the draft starts: { r1, r2, r1Owner, forfeit } (slot numbers are 1-based).
+export function myDraftSlots(L) {
+  if (!L.user) return null;
+  const me = L.user.team;
+  const kept = draftOrderBase(L).filter((i) => !L.teams[i].forfeitPick);
+  const at = kept.indexOf(me);
+  if (L.teams[me].forfeitPick || at < 0) return { forfeit: true };
+  const got = kept.map((i, k) => ({ i, k })).filter((x) => x.i !== me && pickOwner(L, x.i) === me).map((x) => x.k + 1);
+  return { r1: at + 1, r2: at + 1, r1Owner: pickOwner(L, me), extra: got };
+}
 export function setDraftOrder(L) {
   const last = L.history[0];
   const po = L.playoffs;
@@ -547,6 +577,24 @@ export function setDraftOrder(L) {
   kept.forEach((i) => { const o = pickOwner(L, i); if (o !== i) news(L, { kind: 'DRAFT', team: o, title: `${L.teams[o].name} pick for ${L.teams[i].name}`, text: `The pick came over in a trade during the season.` }); });
   L.pickOwner = {};
   L.off.pick = 0; L.off.picks = [];
+  topUpClass(L, L.off.order.length + 6);
+}
+// v0.60.0: make sure the board can cover every pick. Late additions are
+// unscouted newcomers wearing older faces.
+export function topUpClass(L, want) {
+  const short = want - draftBoard(L).length;
+  if (short <= 0) return 0;
+  const rand = randOf(L);
+  const seen = new Set(draftBoard(L).map((p) => p.cid));
+  const faces = [];
+  const take = (list) => { while (faces.length < short && list.length) { const v = list.splice(Math.floor(rand() * list.length), 1)[0]; if (v.cid == null || seen.has(v.cid) || SECRET_CIDS.has(v.cid)) continue; seen.add(v.cid); faces.push({ cid: v.cid, series: v.series, franchise: v.franchise, portrait: v.portrait, role: v.role, second: v.second }); } };
+  take((L.headshots || []).slice());
+  take(Object.values(L.players).filter((p) => p.retired));
+  take(Object.values(L.players).filter((p) => !p.retired && !p.prospect && !p.me));
+  const used = new Set(Object.values(L.players).map((p) => p.name));
+  L.draftClass = L.draftClass || [];
+  for (const f of faces) { const p = makeProspect(L, f, rand, used); L.players[p.pid] = p; L.draftClass.push(p.pid); }
+  return faces.length;
 }
 // Who owns each team's pick in the next draft (team index -> owner index).
 export const pickOwner = (L, ti) => (L.pickOwner && L.pickOwner[ti] != null ? L.pickOwner[ti] : ti);
@@ -587,11 +635,19 @@ function aiChoose(L, t, rand) {
   }
   return best;
 }
+export const userCanPick = (L) => !!L.user && draftBoard(L).some((p) => seriesCount(L, L.teams[L.user.team], p.series) < MAX_PER_SERIES);
 export function simDraft(L, untilUser = true) {
   const rand = randOf(L);
+  if (L.off.order && L.off.pick < L.off.order.length) topUpClass(L, L.off.order.length - L.off.pick + 6);
   while (L.off.pick < L.off.order.length) {
     const ti = onTheClock(L);
-    if (untilUser && L.user && ti === L.user.team) return ti;
+    if (untilUser && L.user && ti === L.user.team) {
+      // v0.60.0: nobody left you can take: the pick passes instead of waiting forever.
+      if (userCanPick(L)) return ti;
+      L.off.passed = [...(L.off.passed || []), L.off.pick];
+      L.off.pick += 1;
+      continue;
+    }
     const p = aiChoose(L, L.teams[ti], rand);
     if (!p) { L.off.pick += 1; continue; }
     makePick(L, ti, p.pid);
