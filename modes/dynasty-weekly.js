@@ -5,6 +5,7 @@
 
 import * as R from './dynasty-rules.js';
 import * as MD from './dynasty-media.js';
+import { ovr } from '../core/overall.js';
 
 const team = (L, i) => L.teams[i];
 const pct = (x) => Math.round(x * 100);
@@ -85,7 +86,7 @@ export function recap(L, week) {
   const fighter = top(all.filter((x) => x.won), (x) => x.dmg);
   const koArtist = top(all.filter((x) => x.pid !== fighter?.pid), (x) => x.ko * 100000 + x.dmg);
   const rookie = top(all.filter((x) => x.p.career <= 1 && x.pid !== fighter?.pid && x.pid !== koArtist?.pid), (x) => x.dmg + x.ko * 3000);
-  const bummer = top(all.filter((x) => !x.won), (x) => x.p.power * 1000 - x.dmg);
+  const bummer = top(all.filter((x) => !x.won), (x) => ovr(x.p) * 1000 - x.dmg);
   const players = [
     fighter && { label: 'FIGHTER OF THE WEEK', ...fighter },
     koArtist && { label: 'KO ARTIST OF THE WEEK', ...koArtist },
@@ -109,7 +110,7 @@ export function recap(L, week) {
   return {
     week, players,
     close, comeback, blowout, upset, upsetChance: upset ? pct(wc(upset)) : null, top25,
-    injuries: latest ? L.hurtWeek.pids.map((pid) => L.players[pid]).filter((p) => p && p.injury > 0).sort((a, b) => b.power - a.power).slice(0, 8).map((p) => p.pid) : [],
+    injuries: latest ? L.hurtWeek.pids.map((pid) => L.players[pid]).filter((p) => p && p.injury > 0).sort((a, b) => ovr(b) - ovr(a)).slice(0, 8).map((p) => p.pid) : [],
     latest: week === L.week - 1 || (L.phase !== 'season' && week === R.WEEKS),
   };
 }
@@ -185,6 +186,6 @@ export function preview(L) {
       for (const pid of L.teams[ti].roster) { const p = L.players[pid]; if (p.formerTeam === opp) oldTeam.push({ pid, team: ti, opp, home: ti === g.home }); }
     }
   }
-  const injuries = Object.values(L.players).filter((p) => p.team != null && p.injury > 0).sort((a, b) => b.power - a.power).slice(0, 8).map((p) => p.pid);
+  const injuries = Object.values(L.players).filter((p) => p.team != null && p.injury > 0).sort((a, b) => ovr(b) - ovr(a)).slice(0, 8).map((p) => p.pid);
   return { week, gotw, gotwChance: gotw ? pct(R.winChance(L, gotw.home, gotw.away)) : null, matchups, rivals, top25, upsetAlert, coinFlips, race, oldTeam: oldTeam.slice(0, 8), injuries, mine: mine ? { home: mine.home, away: mine.away } : null, u: u?.team };
 }

@@ -13,6 +13,7 @@ import { loopClip } from './motion-art.js';
 import { settings } from './settings.js';
 import { music } from './music.js';
 import { profile } from './profile.js';
+import { ovrOf } from './overall.js';
 
 // v0.54.0: animated borders. A Gemini effect loop glows around big Rare and
 // better cards: frost for Rare, fire for Legendary, shock for Mythic, or a
@@ -65,7 +66,7 @@ export function cardEl(c, opts = {}) {
       h('div', { class: 'tc-info' },
         h('div', { class: 'tc-row' },
           h('div', { class: 'tc-names' }, h('span', { class: 'tc-name' }, String(c.name || '').toUpperCase()), h('span', { class: 'tc-team' }, c.kind === 'family' ? 'Four sponsors, one family' : c.team?.name || '')),
-          c.power != null && c.kind !== 'team' ? h('span', { class: 'tc-power' }, h('b', {}, String(c.power)), h('span', {}, 'POWER')) : null),
+          c.power != null && c.kind !== 'team' ? h('span', { class: 'tc-power', title: `Overall · Power ${c.power}` }, h('b', {}, String(c.ovr ?? ovrOf(c.power, c.aura, c.clutch, c.chaos))), h('span', {}, 'OVR')) : null),
         h('div', { class: 'tc-chips' },
           c.role ? h('span', { class: 'tc-chip', style: `color:${ROLE_COLOR[c.role] || '#B8ABC8'}` }, c.role.toUpperCase()) : null,
           h('span', { class: 'tc-chip' }, (c.rarity || 'Common').toUpperCase()),

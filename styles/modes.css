@@ -212,6 +212,7 @@
 .avatar-card { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; background: transparent; font-size: 40px; }
 .char-pl { position: absolute; top: var(--space-2); right: var(--space-2); display: flex; align-items: center; gap: var(--space-1); }
 .char-pl-num { font-family: var(--font-display); font-weight: 700; font-size: 28px; line-height: 1; color: var(--ink); text-shadow: 0 1px 4px rgba(0, 0, 0, .6); }
+.ovr-tag { font-family: var(--font-display); font-weight: 700; font-size: 10px; letter-spacing: .08em; line-height: 1; color: var(--ink); opacity: .75; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); align-self: flex-end; margin-bottom: 3px; } /* v0.63.0 */
 .char-name { font-family: var(--font-display); font-weight: 700; font-size: 15px; line-height: 1.15; text-transform: uppercase; margin: var(--space-2) 0 0; }
 .char-series { font-size: 12px; color: var(--ink-muted); margin: 0 0 var(--space-2); }
 .role-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-bottom: var(--space-2); }
@@ -386,6 +387,7 @@ button.tt-sq[disabled] { opacity: .6; }
 .pop-heal { color: var(--win); font-size: 24px; top: 55%; }
 .pop-crit { color: var(--brand-gold); font-size: 16px; top: 18%; }
 .pop-adv { color: var(--purple-text); font-size: 11px; letter-spacing: .15em; top: 8%; }
+.pop-first { color: var(--brand-gold); font-size: 13px; letter-spacing: .12em; top: 34%; } /* v0.63.0: GOES FIRST / STEALS FIRST HIT */
 .pop-clutch { color: var(--brand-gold); font-size: 26px; top: 60%; }
 .pop-ko { color: var(--loss); font-size: 40px; }
 @keyframes pop-float { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.7); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -110%) scale(1); } }

@@ -11,6 +11,7 @@ import * as C from './career-rules.js';
 import * as CP from './career-phone.js';
 import { say, chirp, lenzPost } from '../core/phone-core.js';
 import { rivalCard } from './cards-drop.js';
+import { ovr } from '../core/overall.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -38,7 +39,7 @@ const ARCS = {
         if (!g) continue;
         const opp = g.home === t.i ? g.away : g.home;
         const ps = L.teams[opp].roster.map((pid) => L.players[pid]).filter(Boolean);
-        const q = ps.filter((x) => x.role === p.role).sort((a, b) => b.power - a.power)[0] || ps.sort((a, b) => b.power - a.power)[0];
+        const q = ps.filter((x) => x.role === p.role).sort((a, b) => ovr(b) - ovr(a))[0] || ps.sort((a, b) => ovr(b) - ovr(a))[0];
         if (q) return { opp, pid: q.pid, week: w };
       }
       return null;
@@ -155,7 +156,7 @@ const ARCS = {
 };
 function mentorFor(L) {
   const p = C.me(L); const t = C.myTeam(L); if (!t) return null;
-  return t.roster.map((pid) => L.players[pid]).filter((x) => x && !x.me && x.career >= 6 && x.power >= p.power + 4).sort((a, b) => b.power - a.power)[0] || null;
+  return t.roster.map((pid) => L.players[pid]).filter((x) => x && !x.me && x.career >= 6 && ovr(x) >= ovr(p) + 4).sort((a, b) => ovr(b) - ovr(a))[0] || null;
 }
 
 // ---------- Planning ----------

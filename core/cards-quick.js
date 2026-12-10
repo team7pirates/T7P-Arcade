@@ -8,6 +8,7 @@
 import * as CARDS from './cards.js';
 import { characters } from './characters.js';
 import { toast } from './ui.js';
+import { ovr } from './overall.js';
 
 export const PACK_POINTS = 6;
 export const FOIL_CHANCE = 0.08;
@@ -18,7 +19,7 @@ export function baseCard(c, foil = false) {
   const [c1, c2] = FRANCHISE[c.franchise] || FRANCHISE.other;
   return {
     id: `${foil ? 'foil' : 'base'}|${c.id}`, kind: 'base', cid: c.id, name: c.name, role: c.mainRole, second: c.secondRole || null,
-    team: { name: c.series, abbr: 'S1', c1, c2 }, power: c.powerLevel, aura: c.aura ?? 50, clutch: c.clutch ?? 50,
+    team: { name: c.series, abbr: 'S1', c1, c2 }, power: c.powerLevel, aura: c.aura ?? 50, clutch: c.clutch ?? 50, chaos: c.chaos ?? 50, ovr: ovr(c),
     boxes: [[c.powerLevel, 'POWER'], [c.aura ?? 50, 'AURA'], [c.clutch ?? 50, 'CLUTCH']],
     banner: foil ? 'SERIES 1 · FOIL' : null, rarity: foil ? 'Rare' : 'Common', mode: 'Quick Play',
     line: `${c.series}. ${c.mainRole}${c.secondRole ? ` / ${c.secondRole}` : ''}. Series 1 ${foil ? 'foil' : 'base'} card.`,

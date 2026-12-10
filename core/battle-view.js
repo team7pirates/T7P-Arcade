@@ -17,6 +17,7 @@ import { FX, elementOf } from './elements.js';
 import { settings } from './settings.js';
 import { sfx } from './sfx.js';
 import { playOnce, warmFx } from './motion-art.js';
+import { ovr } from './overall.js';
 
 const STATUS_LABEL = { burn: 'BURN', stun: 'STUN', guard: 'GUARD', fire: '🔥 BURN', frost: '❄️ FROZEN', shock: '⚡ SHOCK', drain: '🩸 DRAIN' };
 // v0.34.0: Mystic elements show on the card itself.
@@ -25,7 +26,7 @@ const fmt = (n) => Math.round(n).toLocaleString();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // How long each event shows at 1× speed (ms).
-const TIMING = { 'round-start': 1100, enter: 450, turn: 120, attack: 520, damage: 380, clutch: 900, status: 300, 'status-end': 0, heal: 380, stunned: 600, ko: 700, 'round-end': 1200, meter: 0, timeout: 800, assist: 1000 };
+const TIMING = { 'round-start': 1100, enter: 450, first: 500, turn: 120, attack: 520, damage: 380, clutch: 900, status: 300, 'status-end': 0, heal: 380, stunned: 600, ko: 700, 'round-end': 1200, meter: 0, timeout: 800, assist: 1000 };
 
 export function playMatch(container, { teamA, teamB, seed, speed: startSpeed, bestOf = 3, startHp = null, labels = { A: 'YOU', B: 'THEY' }, names = null, assist = null, onDone }) {
   const result = runMatch(teamA, teamB, { seed: seed ?? Date.now(), bestOf, startHp, assist });
@@ -96,7 +97,7 @@ export function playMatch(container, { teamA, teamB, seed, speed: startSpeed, be
       h('div', { class: 'bt-pic' },
         avatar(c, characters, 'card'),
         fx.length ? h('span', { class: 'bt-fx', 'aria-hidden': 'true' }, fx.map((k) => h('span', { class: `bt-fx-layer is-${k}` }))) : null,
-        h('span', { class: 'char-pl' }, h('span', { class: 'char-pl-num' }, String(c.powerLevel)), tierBadge(c)),
+        h('span', { class: 'char-pl', title: `Overall ${ovr(c)} · Power ${c.powerLevel}` }, h('span', { class: 'char-pl-num' }, String(ovr(c))), h('span', { class: 'ovr-tag' }, 'OVR'), tierBadge(c)),
         statusList.length ? h('span', { class: 'bt-status' }, statusList.map(([k]) => h('span', { class: `bt-st st-${k}` }, STATUS_LABEL[k]))) : null,
       ),
       h('div', { class: 'bt-name' }, c.name),
@@ -190,10 +191,16 @@ export function playMatch(container, { teamA, teamB, seed, speed: startSpeed, be
         live[ev.side].idx = ev.idx;
         live[ev.side].hp[ev.idx] = ev.hp;
         live[ev.side].status = {};
-        live[ev.side].meter = 0;
+        live[ev.side].meter = ev.meter ?? 0;
         drawLineup(ev.side);
         drawCard(ev.side);
         flash(ev.side, 'anim-enter');
+        // v0.63.0: a full special carried over from the last round
+        if (ev.carried && !skipping) pop(ev.side, 'SPECIAL READY', 'pop-move');
+        break;
+      case 'first':
+        // v0.63.0: a Speedster takes the first hit
+        if (!skipping) pop(ev.side, ev.why === 'steal' ? 'STEALS FIRST HIT' : 'GOES FIRST', 'pop-first');
         break;
       case 'turn':
         live.turn += 1;

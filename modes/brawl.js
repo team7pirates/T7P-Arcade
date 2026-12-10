@@ -18,6 +18,7 @@ import { characterCard, roleChips, tierBadge } from '../core/card.js';
 import { modeHeader, howToPlay } from '../core/mode-kit.js';
 import { shareText } from '../core/grid-board.js';
 import { ROLES, SPECIALS, runMatch } from '../core/combat.js';
+import { ovr } from '../core/overall.js';
 import { playMatch } from '../core/battle-view.js';
 import {
   TEAMS, PICKS, ROUND_NAMES, RIVAL_NAMES, EVENTS, FINISH, shuffle, rollEvent, draftOrder, neededRoles,
@@ -212,7 +213,7 @@ export async function render() {
       searchText = q;
       const matches = (q ? characters.search(q, 400) : pool())
         .filter((c) => c.powerLevel && !taken.has(c.id) && need.includes(c.mainRole) && (!roleFilter || c.mainRole === roleFilter))
-        .sort((a, b) => b.powerLevel - a.powerLevel || a.name.localeCompare(b.name))
+        .sort((a, b) => ovr(b) - ovr(a) || b.powerLevel - a.powerLevel || a.name.localeCompare(b.name))
         .slice(0, 60);
       list.replaceChildren(...matches.map((c) => h('li', {},
         h('button', { class: 'pick-row', onClick: () => confirmPick(c) },
@@ -221,7 +222,7 @@ export async function render() {
             h('span', { class: 'pick-name' }, c.name),
             h('span', { class: 'pick-series' }, `${c.series} · ${c.mainRole}${c.secondRole ? ` / ${c.secondRole}` : ''}`),
           ),
-          h('span', { class: 'br-pl' }, h('span', { class: 'br-pl-num' }, String(c.powerLevel)), tierBadge(c)),
+          h('span', { class: 'br-pl', title: `Overall ${ovr(c)} · Power ${c.powerLevel}` }, h('span', { class: 'br-pl-num' }, String(ovr(c))), h('span', { class: 'ovr-tag' }, 'OVR'), tierBadge(c)),
         ))));
       if (!matches.length) list.append(h('li', { class: 'caption muted guess-hint' }, 'No one left who fits. Try another role or search.'));
     };
@@ -385,7 +386,7 @@ export async function render() {
       title: t.name,
       wide: true,
       content: h('div', {},
-        h('p', { class: 'caption muted' }, `Seed ${g.bracket.seeds[seat]} · average Power ${teamPower(r)}${chem.bonus ? ` · ${chem.label} +${chem.bonus}` : ''}`),
+        h('p', { class: 'caption muted' }, `Seed ${g.bracket.seeds[seat]} · average OVR ${teamPower(r)}${chem.bonus ? ` · ${chem.label} +${chem.bonus}` : ''}`),
         h('div', { class: 'br-team-cards' }, r.map((c) => characterCard(c, { size: 'sm', stats: false }))),
       ),
     });
@@ -397,7 +398,7 @@ export async function render() {
     const m = userMatch(g);
     const oppSeat = oppOf(g, m);
     g.lineup = {
-      mine: rosterOf(g.teams[g.userSeat]).sort((a, b) => b.powerLevel - a.powerLevel).map((c) => c.id),
+      mine: rosterOf(g.teams[g.userSeat]).sort((a, b) => ovr(b) - ovr(a)).map((c) => c.id),
       theirs: aiLineup(rosterOf(g.teams[oppSeat])).map((c) => c.id),
       swapped: null, seed: Math.floor(Math.random() * 2 ** 31),
     };
@@ -425,7 +426,7 @@ export async function render() {
       avatar(c, characters, 'sm'),
       h('span', { class: 'br-lu-text' },
         h('span', { class: 'br-lu-name' }, c.name),
-        h('span', { class: `br-lu-role role-${c.mainRole.toLowerCase()}` }, `${c.mainRole} · ${c.powerLevel}`)));
+        h('span', { class: `br-lu-role role-${c.mainRole.toLowerCase()}` }, `${c.mainRole} · ${ovr(c)} OVR`)));
     return h('ol', { class: 'br-lineup' }, mine.map((c, i) => h('li', { class: `br-lu-row${highlight.includes(i) ? ' is-swapped' : ''}`, 'data-slot': String(i) },
       h('span', { class: 'br-lu-num' }, String(i + 1)),
       cardLine(c, 'is-you'),

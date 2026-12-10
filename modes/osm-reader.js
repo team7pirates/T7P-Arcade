@@ -11,6 +11,7 @@ import { profile } from '../core/profile.js';
 import * as R from './dynasty-rules.js';
 import * as MD from './dynasty-media.js';
 import { crest, trophy, pAvatar, tinted, fmt, ROLE_CLASS } from './afl-view.js';
+import { ovr } from '../core/overall.js';
 
 let L = null;      // the league being read
 let ctx = {};      // the screen that opened the reader
@@ -106,7 +107,7 @@ function extraPages(m, page, folio, count) {
     out.push(page('osm-spot', t ? tinted(t, t, 'dy-arena osm-spot-bg') : null,
       h('p', { class: 'osm-section' }, 'COVER STORY'),
       h('h2', { class: 'osm-headline osm-headline-sm' }, p.name.toUpperCase()),
-      h('p', { class: 'osm-dek' }, `${x.story.role} · ${t ? t.name : 'Free agent'}${x.story.rec ? ` (${x.story.rec})` : ''} · Power ${x.story.power}`),
+      h('p', { class: 'osm-dek' }, `${x.story.role} · ${t ? t.name : 'Free agent'}${x.story.rec ? ` (${x.story.rec})` : ''} · OVR ${x.story.ovr ?? x.story.power}`),
       h('div', { class: 'osm-spot-star' }, h('div', { class: 'osm-potm-pic' }, pAvatar(p, 'card')),
         h('div', {}, h('p', { class: 'osm-body' }, x.story.angle),
           h('p', { class: 'osm-body' }, `${x.story.gp} games this season: ${line(x.story)}.${x.story.streak >= 3 ? ` The ${t.name} have won ${x.story.streak} straight.` : ''}`))),
@@ -117,7 +118,7 @@ function extraPages(m, page, folio, count) {
     const tag = { hot: 'THE HOTTEST HAND', rookie: 'ROOKIE TO WATCH', opponent: 'YOUR NEXT OPPONENT', yours: 'ONE OF YOURS', veteran: 'THE VETERAN' }[x.profile.kind] || 'PROFILE';
     out.push(page('', h('p', { class: 'osm-section' }, `PLAYER PROFILE · ${tag}`),
       h('div', { class: 'osm-spot-star' }, h('div', { class: 'osm-potm-pic' }, pAvatar(p, 'card')),
-        h('div', {}, h('p', { class: 'heading' }, p.name), h('p', { class: 'osm-dek' }, `${x.profile.role} · ${t ? t.name : ''} · Power ${x.profile.power} · season ${x.profile.seasons}`),
+        h('div', {}, h('p', { class: 'heading' }, p.name), h('p', { class: 'osm-dek' }, `${x.profile.role} · ${t ? t.name : ''} · OVR ${x.profile.ovr ?? x.profile.power} · season ${x.profile.seasons}`),
           h('p', { class: 'osm-body' }, line(x.profile)))),
       x.profile.qa.map(([q, a]) => h('div', {}, h('p', { class: 'osm-qhead' }, q.toUpperCase()), h('blockquote', { class: 'osm-quote' }, a, h('cite', {}, ` · ${p.name}`)))),
       folio(n())));
@@ -125,7 +126,7 @@ function extraPages(m, page, folio, count) {
   if (x.rookies?.length || x.prospects?.length) {
     out.push(page('', h('p', { class: 'osm-section' }, 'ROOKIE WATCH'),
       h('p', { class: 'osm-intro' }, 'The best first-year cards in the league so far.'),
-      h('ul', { class: 'osm-awards' }, x.rookies.map((r) => who(r.pid, r.team, `${r.role} · Power ${r.power} · ${line(r)}`))),
+      h('ul', { class: 'osm-awards' }, x.rookies.map((r) => who(r.pid, r.team, `${r.role} · OVR ${r.ovr ?? r.power} · ${line(r)}`))),
       x.prospects?.length ? [h('p', { class: 'osm-qhead' }, 'NEXT YEAR\'S CLASS: NAMES TO KNOW'),
         h('ul', { class: 'osm-news' }, x.prospects.map((r) => { const p = P(r.pid); return p ? h('li', {}, h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, p.name), h('span', { class: 'caption gold' }, `${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)} · ${r.role} · ${r.series}`))) : null; }))] : null,
       folio(n())));
@@ -265,7 +266,7 @@ function playoffPages(m) {
     pages.push(page('', h('p', { class: 'osm-section' }, 'HOW THEY GOT HERE'), path(a, m.pathA), path(b, m.pathB), folio(2)));
     pages.push(page('', h('p', { class: 'osm-section' }, 'THE STARS'),
       ...[[a, m.stars[0]], [b, m.stars[1]]].map(([t, pids]) => h('div', {}, h('p', { class: 'osm-section osm-section-sm' }, t.name.toUpperCase()),
-        h('ul', { class: 'osm-potm' }, pids.map((pid) => { const p = P(pid); return p ? h('li', {}, h('div', { class: 'osm-potm-pic' }, pAvatar(p, 'card')), h('p', { class: 'heading' }, p.name), h('p', { class: 'caption muted' }, `${p.role} · Power ${R.effPower(L, p)}`)) : null; })))),
+        h('ul', { class: 'osm-potm' }, pids.map((pid) => { const p = P(pid); return p ? h('li', {}, h('div', { class: 'osm-potm-pic' }, pAvatar(p, 'card')), h('p', { class: 'heading' }, p.name), h('p', { class: 'caption muted' }, `${p.role} · OVR ${ovr(p, R.effPower(L, p))}`)) : null; })))),
       folio(3)));
     pages.push(page('', h('p', { class: 'osm-section' }, 'THE GPT RACE'), raceList(), h('p', { class: 'osm-next' }, 'THE ZENITH CLASH IS NEXT'), folio(4)));
   }

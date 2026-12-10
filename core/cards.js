@@ -13,7 +13,7 @@ export const RARITIES = ['Common', 'Rare', 'Legendary', 'Mythic'];
 export const RANK = { Common: 0, Rare: 1, Legendary: 2, Mythic: 3 };
 export const PACK_SIZE = 5;
 export const MYTHIC_PULL = 0.025;   // per pack: a mystery Mythic, if any are left
-export const RC_RARE_POWER = 85;    // a rookie card turns Rare at this Power
+export const RC_RARE_POWER = 85;    // a rookie card turns Rare at this Overall (v0.63.0: was Power)
 
 // The four Mythics. Mystery cards are pulled from packs; the T7P Family card
 // is earned in My Career. Until then the binder shows "?" with no hint.
@@ -86,13 +86,13 @@ export function addCards(b, cards) {
 }
 
 // Rookie-card upgrades (option C): Rare at RC_RARE_POWER+, Legendary with a GPT or a title.
-// status(pid) → { power, gpt, title } from the save the card came from.
+// status(pid) → { ovr, gpt, title } from the save the card came from.
 export function upgradeRookies(b, src, status, season = Infinity) {
   const ups = [];
   for (const c of list(b)) {
     if (!c.rc || c.src !== src || c.mythic || c.season >= season) continue; // a card upgrades in later seasons
     const s = status(c.pid); if (!s) continue;
-    const want = s.gpt || s.title ? 'Legendary' : s.power >= RC_RARE_POWER ? 'Rare' : c.baseRarity || c.rarity;
+    const want = s.gpt || s.title ? 'Legendary' : (s.ovr ?? s.power) >= RC_RARE_POWER ? 'Rare' : c.baseRarity || c.rarity;
     if (RANK[want] > RANK[c.rarity]) {
       c.baseRarity = c.baseRarity || c.rarity; c.rarity = want; c.upgraded = true;
       c.banner = want === 'Legendary' ? 'ROOKIE CARD · SUPERSTAR' : 'ROOKIE CARD · STAR';

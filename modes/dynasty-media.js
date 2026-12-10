@@ -14,6 +14,7 @@ import './league-feed.js'; // v0.57.0: registers the league feed hooks
 import './summer-league.js'; // v0.59.0: registers Summer League
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+import { ovr } from '../core/overall.js';
 const MAX_ISSUES = 12;
 
 export function migrate(L) {
@@ -57,7 +58,7 @@ export function dojoWeek(L) {
   let watch = null;
   if (g0) {
     const ps = [...L.teams[g0.home].roster, ...L.teams[g0.away].roster].map((pid) => L.players[pid]).filter((p) => p.injury <= 0);
-    watch = ps.sort((a, b) => (b.hype + b.power) - (a.hype + a.power))[0]?.pid ?? null;
+    watch = ps.sort((a, b) => (b.hype + ovr(b)) - (a.hype + ovr(a)))[0]?.pid ?? null;
     if (watch != null) L.players[watch].aura = Math.min(100, L.players[watch].aura + 1);
   }
   L.dojo = { season: L.season, week: L.week, games, watch, graded: false };
@@ -245,11 +246,11 @@ export function recordBook(L) {
   const rows = L.history;
   const best = rows.reduce((b, r) => { const [w] = (r.record || '0-0').split('-').map(Number); return w > (b?.w ?? -1) ? { w, row: r } : b; }, null);
   const blow = rows.filter((r) => r.score).sort((a, b) => (b.score[0] - b.score[1]) - (a.score[0] - a.score[1]))[0];
-  const pan = (L.pantheon || []).slice().sort((a, b) => b.power - a.power)[0];
+  const pan = (L.pantheon || []).slice().sort((a, b) => (b.ovr ?? b.power) - (a.ovr ?? a.power))[0];
   return [
     best ? ['Best champion record', `${best.row.record}, ${L.teams[best.row.champion].name} (season ${best.row.season})`] : null,
     blow ? ['Biggest Zenith Clash win', `${blow.score[0]}–${blow.score[1]}, ${L.teams[blow.champion].name} (season ${blow.season})`] : null,
-    pan ? ['Highest Power in the Pantheon', `${pan.name}, ${pan.power}`] : null,
+    pan ? ['Highest Overall in the Pantheon', `${pan.name}, ${pan.ovr ?? pan.power}`] : null,
     ['Dojo picks, all time', `${L.dojoRecord?.w || 0}-${L.dojoRecord?.l || 0}`],
     ['OSM issues printed', String((L.mags || []).length >= MAX_ISSUES ? `${MAX_ISSUES}+` : (L.mags || []).length)],
   ].filter(Boolean);
@@ -300,14 +301,14 @@ export function makePreseason(L) {
   const fav = ranked[0];
   const second = ranked.find((t) => t.div !== fav.div) || ranked[1];
   const active = Object.values(L.players).filter((p) => p.team != null && !p.retired);
-  const gpt = active.slice().sort((a, b) => (b.power + b.aura * 0.1) - (a.power + a.aura * 0.1)).slice(0, 5).map((p) => p.pid);
+  const gpt = active.slice().sort((a, b) => ovr(b) - ovr(a)).slice(0, 5).map((p) => p.pid);
   const rookies = active.filter((p) => p.draftSeason === L.season - 1 && p.career <= 1).sort((a, b) => (a.draftPick || 99) - (b.draftPick || 99)).slice(0, 5).map((p) => p.pid);
   const moves = L.news.filter((n) => n.off && ['SCANDAL', 'TRADE', 'SIGNED', 'COACHING', 'DRAFT', 'RETIRED', 'PANTHEON'].includes(n.kind)).slice(0, 8).map((n) => ({ kind: n.kind, team: n.team, title: n.title }));
   // v0.29.0: tampering scandals make the cover lines.
   const scandal = L.news.find((n) => n.off && n.kind === 'SCANDAL');
   const coaching = L.news.filter((n) => n.off && n.kind === 'COACHING').map((n) => ({ team: n.team, title: n.title }));
   const u = L.user; const mine = u ? L.teams[u.team] : null;
-  const star = L.players[fav.roster.slice().sort((x, y) => L.players[y].power - L.players[x].power)[0]];
+  const star = L.players[fav.roster.slice().sort((x, y) => ovr(L.players[y]) - ovr(L.players[x]))[0]];
   const mag = {
     preseason: true, season: L.season, issue: 'PRESEASON', week: 0, read: false,
     cover: { pid: star?.pid ?? null, team: fav.i, line: `${fav.name} are the team to beat. Can anyone stop ${star ? star.name : 'them'}?` },
@@ -332,7 +333,7 @@ export function makePlayoffIssue(L, kind) {
   migrate(L);
   const po = L.playoffs; if (!po) return null;
   if (L.mags.some((m) => m.playoff === kind && m.season === L.season)) return null;
-  const top = (ti) => L.teams[ti].roster.map((pid) => L.players[pid]).filter((p) => p.injury <= 0).sort((a, b) => R.effPower(L, b) - R.effPower(L, a))[0];
+  const top = (ti) => L.teams[ti].roster.map((pid) => L.players[pid]).filter((p) => p.injury <= 0).sort((a, b) => ovr(b, R.effPower(L, b)) - ovr(a, R.effPower(L, a)))[0];
   const u = L.user?.team;
   const mag = { playoff: kind, season: L.season, issue: kind === 'playin' ? 'PLAY-IN' : 'ZENITH CLASH', week: R.WEEKS + 1, read: false, potm: [], race: [], rivals: [], news: [] };
   const race = R.awardRace(L).slice(0, 5).map(({ p }) => p.pid);
@@ -352,7 +353,7 @@ export function makePlayoffIssue(L, kind) {
     mag.cover = { team: a, team2: b, pid: top(a)?.pid ?? null, pidA: top(a)?.pid ?? null, pidB: top(b)?.pid ?? null, line: `${L.teams[a].name} vs ${L.teams[b].name} for the Celestial Grail.` };
     mag.pathA = path(a); mag.pathB = path(b);
     mag.odds = Math.round(R.winChance(L, a, b) * 100);
-    mag.stars = [a, b].map((ti) => L.teams[ti].roster.map((pid) => L.players[pid]).sort((x, y) => R.effPower(L, y) - R.effPower(L, x)).slice(0, 3).map((p) => p.pid));
+    mag.stars = [a, b].map((ti) => L.teams[ti].roster.map((pid) => L.players[pid]).sort((x, y) => ovr(y, R.effPower(L, y)) - ovr(x, R.effPower(L, x))).slice(0, 3).map((p) => p.pid));
     mag.race = race;
     mag.mine = u == null ? null : { inFinal: u === a || u === b };
   }

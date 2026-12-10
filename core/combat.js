@@ -17,6 +17,13 @@
 //                  (20% in the deciding round), once per round
 //   Chaos        → how much each hit swings: up to ±8% extra
 // The deciding round is any round where a side is one win from the match.
+//
+// Turn order (v0.63.0): a Speedster lead goes first more often than not
+// (TUNING.speedsterFirst; both or neither = coin flip). After a knockout the
+// card that won keeps going first; a fresh Speedster coming in against a
+// non-Speedster can steal the first hit (TUNING.speedsterSteal).
+// Specials (v0.63.0): a card that ends a round with a full, unused special
+// starts the next round with it full. Partial meters still reset.
 
 import { FX, elementOf } from './elements.js';
 
@@ -59,7 +66,11 @@ export const TUNING = {
   critChance: 0.12,       // a critical hit does 1.5×
   critMult: 1.5,
   tankHp: 1.22,           // Tanks have 22% more health
-  speedsterFirst: 0.58,   // Speedsters usually strike first
+  // v0.63.0 turn order: a Speedster lead usually strikes first (never a sure
+  // thing); after a knockout the winner keeps the first hit, unless a fresh
+  // Speedster comes in against a non-Speedster and steals it.
+  speedsterFirst: 0.62,
+  speedsterSteal: 0.38,
   finisher: 2.0,
   hex: 1.3,               // v0.34.0: Hex hit (its element effects live in core/elements.js)
   blitz: 0.7,
@@ -147,12 +158,14 @@ export function runMatch(teamA, teamB, { seed = Date.now(), bestOf = 3, startHp 
   events.push({ t: 'match-start', teamA: sides.A, teamB: sides.B, seed, bestOf });
 
   let endHp = sides.A.map((f) => f.maxHp);
+  let carry = { A: [], B: [] }; // v0.63.0: full specials carried into the next round
   while (score.A < need && score.B < need) {
     round += 1;
     const deciding = score.A === need - 1 || score.B === need - 1;
     const hp = round === 1 && startHp ? startHp : null;
-    const { winner, state } = runRound(sides, round, deciding, rand, events, hp, ally);
+    const { winner, state } = runRound(sides, round, deciding, rand, events, hp, ally, carry);
     endHp = state.A.lineup.map((f) => f.hp);
+    carry = { A: state.A.lineup.map((f) => f.meter >= 100), B: state.B.lineup.map((f) => f.meter >= 100) };
     score[winner] += 1;
     events.push({ t: 'round-end', round, winner, score: [score.A, score.B] });
   }
@@ -161,38 +174,52 @@ export function runMatch(teamA, teamB, { seed = Date.now(), bestOf = 3, startHp 
   return { winner, score: [score.A, score.B], rounds: round, events, endHp };
 }
 
-function runRound(sides, round, deciding, rand, events, startHp, ally = null) {
+function runRound(sides, round, deciding, rand, events, startHp, ally = null, carry = { A: [], B: [] }) {
   const state = {};
   for (const s of ['A', 'B']) {
     state[s] = {
       lineup: sides[s].map((f, i) => {
         const hp = s === 'A' && startHp && startHp[i] != null ? Math.max(1, Math.min(f.maxHp, Math.round(startHp[i]))) : f.maxHp;
-        return { ...f, hp, meter: f.startMeter || 0, fx: null, guard: false, stunned: false, clutchUsed: false, out: false, saves: f.unbreak || 0, firstSpDone: false };
+        const carried = !!carry[s][i];
+        return { ...f, hp, meter: carried ? 100 : (f.startMeter || 0), carried, fx: null, guard: false, stunned: false, clutchUsed: false, out: false, saves: f.unbreak || 0, firstSpDone: false };
       }),
       idx: 0,
     };
   }
   const done = (w) => ({ winner: w, state });
   events.push({ t: 'round-start', round, deciding });
-  events.push({ t: 'enter', side: 'A', idx: 0, hp: state.A.lineup[0].hp, maxHp: state.A.lineup[0].maxHp });
-  events.push({ t: 'enter', side: 'B', idx: 0, hp: state.B.lineup[0].hp, maxHp: state.B.lineup[0].maxHp });
+  for (const s of ['A', 'B']) { const f = state[s].lineup[0]; events.push({ t: 'enter', side: s, idx: 0, hp: f.hp, maxHp: f.maxHp, meter: Math.round(f.meter), carried: f.carried || undefined }); }
 
-  // Speedsters usually strike first; otherwise a coin flip.
+  // A Speedster lead usually strikes first; otherwise a coin flip.
   const aSpeed = state.A.lineup[0].mainRole === 'Speedster';
   const bSpeed = state.B.lineup[0].mainRole === 'Speedster';
   const p = TUNING.speedsterFirst;
   let turnSide = aSpeed && !bSpeed ? (rand() < p ? 'A' : 'B') : bSpeed && !aSpeed ? (rand() < p ? 'B' : 'A') : (rand() < 0.5 ? 'A' : 'B');
+  if (state[turnSide].lineup[0].mainRole === 'Speedster' && aSpeed !== bSpeed) events.push({ t: 'first', side: turnSide, why: 'speed' });
   let turn = 0;
 
   const active = (s) => state[s].lineup[state[s].idx];
   const other = (s) => (s === 'A' ? 'B' : 'A');
+  // After a knockout: who strikes first against the card that just came in.
+  // The winner keeps it, unless a fresh Speedster steals it.
+  const afterKo = (winSide) => {
+    const loseSide = other(winSide);
+    const fresh = active(loseSide);
+    const keeper = active(winSide);
+    if (fresh && fresh.mainRole === 'Speedster' && keeper?.mainRole !== 'Speedster' && rand() < TUNING.speedsterSteal) {
+      events.push({ t: 'first', side: loseSide, why: 'steal' });
+      return loseSide;
+    }
+    return winSide;
+  };
 
   while (true) {
     turn += 1;
     const side = turnSide;
     const foeSide = other(side);
     const me = active(side);
-    const foe = active(foeSide);
+    let foe = active(foeSide);
+    let next = foeSide;
     events.push({ t: 'turn', turn, side });
 
     // An ally jumps in (side A only), from turn 3, at least 4 turns apart.
@@ -201,7 +228,11 @@ function runRound(sides, round, deciding, rand, events, startHp, ally = null) {
       const dmg = Math.max(1, Math.round(ally.atk * TUNING.allyMult * (1 + (rand() * 2 - 1) * TUNING.hitSpread)));
       events.push({ t: 'assist', side: 'A', name: ally.name, cid: ally.cid ?? null, dmg });
       if (applyDamage(state, foeSide, foe, dmg, deciding, rand, events, 'hit') && nextCard(state, foeSide, events)) return done(side);
-      if (foe.out) { turnSide = foeSide; continue; }
+      if (foe.out) {
+        // v0.63.0: the ally's knockout keeps the turn, unless a fresh Speedster steals it.
+        if (afterKo(side) !== side) { turnSide = foeSide; continue; }
+        foe = active(foeSide);
+      }
     }
 
     // v0.34.0: a Mystic's element ticks at the start of the affected card's turn.
@@ -222,7 +253,7 @@ function runRound(sides, round, deciding, rand, events, startHp, ally = null) {
       }
       if (ko) {
         if (nextCard(state, side, events)) return done(foeSide);
-        turnSide = foeSide;
+        turnSide = afterKo(foeSide);
         continue;
       }
       if (ended) events.push({ t: 'status-end', side, status: el });
@@ -291,7 +322,11 @@ function runRound(sides, round, deciding, rand, events, startHp, ally = null) {
       if (!foe.out) foe.meter = Math.min(100, foe.meter + TUNING.meterPerHit);
       events.push({ t: 'meter', side, value: Math.round(me.meter) });
 
-      if (ko && nextCard(state, foeSide, events)) return done(side);
+      if (ko) {
+        if (nextCard(state, foeSide, events)) return done(side);
+        // v0.63.0: the winner keeps the first hit on the new card.
+        next = afterKo(side);
+      }
     }
 
     if (turn >= TUNING.maxTurns) {
@@ -300,7 +335,7 @@ function runRound(sides, round, deciding, rand, events, startHp, ally = null) {
       events.push({ t: 'timeout', winner: w });
       return done(w);
     }
-    turnSide = foeSide;
+    turnSide = next;
   }
 }
 
@@ -340,6 +375,6 @@ function nextCard(state, side, events) {
   s.idx += 1;
   if (s.idx >= s.lineup.length) return true;
   const f = s.lineup[s.idx];
-  events.push({ t: 'enter', side, idx: s.idx, hp: f.hp, maxHp: f.maxHp });
+  events.push({ t: 'enter', side, idx: s.idx, hp: f.hp, maxHp: f.maxHp, meter: Math.round(f.meter), carried: f.carried || undefined });
   return false;
 }

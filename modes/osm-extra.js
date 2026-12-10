@@ -7,12 +7,13 @@
 
 import * as R from './dynasty-rules.js';
 import * as CT from './coach-types.js';
+import { ovr } from '../core/overall.js';
 
 const pickOf = (L) => (xs) => xs[Math.floor(R.nextRand(L) * xs.length)];
 const live = (L) => Object.values(L.players).filter((p) => p.team != null && !p.retired && !p.prospect);
 const st = (p) => p.stats || { dmg: 0, ko: 0, w: 0, l: 0, gp: 0 };
 const yourTeam = (L) => (L.user ? L.user.team : L.career ? L.players[L.career.pid]?.team ?? null : null);
-const heat = (p) => st(p).dmg + st(p).ko * 2000 + p.power * 40;
+const heat = (p) => st(p).dmg + st(p).ko * 2000 + ovr(p) * 40;
 
 const ANGLES = [
   'Nobody in the AFL is fighting with more confidence right now.',
@@ -63,7 +64,7 @@ export function buildExtra(L, week, cover) {
     rookie: () => byHeat(notCover.filter((p) => p.career === 1)),
     opponent: () => next ? byHeat(notCover.filter((p) => p.team === (next.home === yt ? next.away : next.home))) : null,
     yours: () => byHeat(notCover.filter((p) => p.team === yt)),
-    veteran: () => notCover.filter((p) => p.careerLen && p.career >= p.careerLen - 1).sort((a, b) => b.power - a.power)[0],
+    veteran: () => notCover.filter((p) => p.careerLen && p.career >= p.careerLen - 1).sort((a, b) => ovr(b) - ovr(a))[0],
   };
   let subj = null; let kind = want;
   for (const k of [want, ...kinds]) { subj = cands[k](); if (subj) { kind = k; break; } }
@@ -91,7 +92,7 @@ export function buildExtra(L, week, cover) {
   out.trades = (L.trades || []).filter((x) => x.season === L.season && x.week > since && x.week <= week).slice(-3)
     .map((x) => ({ a: x.a, b: x.b, aGot: (x.aGot || []).map((pid) => L.players[pid]?.name).filter(Boolean), bGot: (x.bGot || []).map((pid) => L.players[pid]?.name).filter(Boolean), picks: (x.aPicks || []).length + (x.bPicks || []).length }));
   out.loans = ps.filter((p) => p.loan && p.loan.season === L.season && p.loan.start > since && p.loan.start <= week + 1).slice(0, 3).map((p) => ({ pid: p.pid, from: p.loan.from, to: p.loan.to, until: p.loan.until }));
-  out.hurt = ps.filter((p) => p.injury > 0).sort((a, b) => b.power - a.power).slice(0, 5).map((p) => ({ pid: p.pid, team: p.team, weeks: p.injury }));
+  out.hurt = ps.filter((p) => p.injury > 0).sort((a, b) => ovr(b) - ovr(a)).slice(0, 5).map((p) => ({ pid: p.pid, team: p.team, weeks: p.injury }));
   // Coach hot seat: AI coaches furthest behind what their front office wants.
   const pace = (t) => Math.round(week * (t.stage === 'contender' ? 0.66 : t.stage === 'few' ? 0.55 : 0.4));
   const seat = L.teams.filter((t) => !L.user || t.i !== L.user.team).map((t) => ({ team: t.i, behind: pace(t) - t.w, w: t.w, l: t.l, stage: t.stage, coach: t.coachName, type: CT.label(t) }))
@@ -104,10 +105,10 @@ export function buildExtra(L, week, cover) {
   const contenders = L.teams.filter((t) => t.stage === 'contender'); const rebuilds = L.teams.filter((t) => t.stage === 'rebuild');
   if (contenders.length && rebuilds.length && week <= R.TRADE_DEADLINE) {
     const c = pick(contenders); const r = pick(rebuilds);
-    const s = r.roster.map((pid) => L.players[pid]).filter((p) => p && !p.me).sort((a, b) => b.power - a.power)[0];
+    const s = r.roster.map((pid) => L.players[pid]).filter((p) => p && !p.me).sort((a, b) => ovr(b) - ovr(a))[0];
     if (s) rumors.push(`Sources say the ${c.name} have called the ${r.name} about ${s.name}. Nothing close yet.`);
   }
-  const expiring = ps.filter((p) => !p.me && p.power >= 85 && p.contract?.left === 1).sort((a, b) => b.power - a.power)[0];
+  const expiring = ps.filter((p) => !p.me && ovr(p) >= 85 && p.contract?.left === 1).sort((a, b) => ovr(b) - ovr(a))[0];
   if (expiring) rumors.push(`${expiring.name} isn't talking extension with the ${L.teams[expiring.team].name}. Free agency could get loud.`);
   const wild = pick(notCover.length ? notCover : ps);
   if (wild) rumors.push(`${wild.name} was spotted ${pick(['house hunting in another city', 'buying 40 pairs of the same sneakers', 'taking secret dance lessons', 'at a ramen shop at 3 a.m. for the third night in a row'])}. Make of that what you will.`);
@@ -122,4 +123,4 @@ export function buildExtra(L, week, cover) {
   }
   return out;
 }
-function pickStats(p) { const s = st(p); return { power: p.power, role: p.role, dmg: Math.round(s.dmg || 0), ko: s.ko || 0, w: s.w || 0, l: s.l || 0, gp: s.gp || 0 }; }
+function pickStats(p) { const s = st(p); return { power: p.power, ovr: ovr(p), role: p.role, dmg: Math.round(s.dmg || 0), ko: s.ko || 0, w: s.w || 0, l: s.l || 0, gp: s.gp || 0 }; }

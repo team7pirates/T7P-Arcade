@@ -13,6 +13,7 @@ import * as R from './dynasty-rules.js';
 import * as ID from './dynasty-identity.js';
 import * as O from './dynasty-off.js';
 import * as LN from './dynasty-loans.js';
+import { ovr } from '../core/overall.js';
 
 export const SLOTS = 3;
 export const slotKey = (n) => `career:slot${n}`;
@@ -130,7 +131,7 @@ function runFreeAgency(L) {
   // lowest-power card that isn't you is cut.
   const t = myTeam(L);
   while (t && t.roster.length > R.ROSTER_SIZE) {
-    const cut = t.roster.map((pid) => L.players[pid]).filter((x) => !x.me).sort((a, b) => a.power - b.power)[0];
+    const cut = t.roster.map((pid) => L.players[pid]).filter((x) => !x.me).sort((a, b) => ovr(a) - ovr(b))[0];
     O.release(L, cut.pid);
   }
 }
@@ -177,8 +178,8 @@ export function startChance(L) {
   if (topPickRookie(L)) return 1;
   const five = R.aiStarters(L, t);
   if (five.some((x) => x.pid === p.pid)) return 1;
-  const weakest = Math.min(...five.map((x) => R.effPower(L, x)));
-  return clamp(0.5 + (R.effPower(L, p) - weakest) / 30 + (trustOf(L) - 50) / 100 + promiseBoost(L), 0.42, 0.95);
+  const weakest = Math.min(...five.map((x) => ovr(x, R.effPower(L, x))));
+  return clamp(0.5 + (ovr(p, R.effPower(L, p)) - weakest) / 30 + (trustOf(L) - 50) / 100 + promiseBoost(L), 0.42, 0.95);
 }
 // ---------- Your standing with the coach (v0.39.0) ----------
 export const TRUST_TIERS = [[85, 'Franchise cornerstone'], [70, 'Go-to fighter'], [50, 'Trusted'], [30, 'Unproven'], [0, 'In the doghouse']];
@@ -279,12 +280,12 @@ export function lineupsFor(L, g) {
   if (startsThisWeek(L) && !mine.includes(p.pid)) {
     // You take the spot of the same-role starter, or the weakest one.
     const cards = mine.map((pid) => L.players[pid]);
-    const same = cards.filter((x) => x.role === p.role).sort((a, b) => R.effPower(L, a) - R.effPower(L, b))[0];
-    const out1 = same || cards.slice().sort((a, b) => R.effPower(L, a) - R.effPower(L, b))[0];
+    const same = cards.filter((x) => x.role === p.role).sort((a, b) => ovr(a, R.effPower(L, a)) - ovr(b, R.effPower(L, b)))[0];
+    const out1 = same || cards.slice().sort((a, b) => ovr(a, R.effPower(L, a)) - ovr(b, R.effPower(L, b)))[0];
     mine[mine.indexOf(out1.pid)] = p.pid;
   } else if (!startsThisWeek(L) && mine.includes(p.pid)) {
     // Coach sat you this week: the best bench card plays.
-    const bench = myTeam(L).roster.map((pid) => L.players[pid]).filter((x) => !mine.includes(x.pid) && R.available(x)).sort((a, b) => R.effPower(L, b) - R.effPower(L, a))[0];
+    const bench = myTeam(L).roster.map((pid) => L.players[pid]).filter((x) => !mine.includes(x.pid) && R.available(x)).sort((a, b) => ovr(b, R.effPower(L, b)) - ovr(a, R.effPower(L, a)))[0];
     if (bench) mine[mine.indexOf(p.pid)] = bench.pid;
   }
   // You asked to lead off and he said yes: you fight first.
@@ -392,19 +393,23 @@ export function addTrophy(L, name, kind) {
   L.career.trophies.unshift({ season: L.season, name, kind });
 }
 // A letter grade for your night: your damage against your teammates', plus KOs.
+export const GRADE_LINES = [2.4, 1.72, 1.25, 0.78, 0.42]; // A+, A, B, C, D (v0.62: 2.3, 1.75, 1.3, 0.9, 0.6)
 export function grade(L, g, pid) {
   const lines = g.result.lines;
   const side = g.result.home.includes(pid) ? g.result.home : g.result.away;
   const dmg = side.map((x) => lines[x]?.[0] || 0);
   const avg = dmg.reduce((a, b) => a + b, 0) / Math.max(1, dmg.length);
   const mine = lines[pid] || [0, 0, 0];
-  // Graded against what a card of your Power should do: a rookie isn't failed
+  // Graded against what a card of your Overall should do (v0.63.0: was Power): a rookie isn't failed
   // for doing less than the team's stars.
-  const pw = (x) => R.effPower(L, L.players[x]);
+  const pw = (x) => ovr(L.players[x], R.effPower(L, L.players[x]));
   const avgPw = side.reduce((n, x) => n + pw(x), 0) / Math.max(1, side.length);
   const handicap = Math.min(1.6, Math.max(1, (avgPw / Math.max(1, pw(pid))) ** 2));
   const score = (avg ? (mine[0] / avg) * handicap : 1) + mine[1] * 0.35 + (g.result.mvp === pid ? 0.4 : 0);
-  return score >= 2.3 ? 'A+' : score >= 1.75 ? 'A' : score >= 1.3 ? 'B' : score >= 0.9 ? 'C' : score >= 0.6 ? 'D' : 'F';
+  // v0.63.0: the winner now keeps the first hit after a knockout, so damage
+  // spreads wider; the lines moved to keep each grade as common as before
+  // (league-wide sims: F 2%, D 7%, C 14%, B 24%, A 31%, A+ 22%).
+  return score >= GRADE_LINES[0] ? 'A+' : score >= GRADE_LINES[1] ? 'A' : score >= GRADE_LINES[2] ? 'B' : score >= GRADE_LINES[3] ? 'C' : score >= GRADE_LINES[4] ? 'D' : 'F';
 }
 // Not in the lineup (or hurt): the week sims.
 export function simMyWeek(L) {
@@ -490,8 +495,8 @@ export function roleOn(L, t, p = me(L)) {
   const roster = t.roster.includes(p.pid) ? t.roster : [...t.roster, p.pid];
   const five = R.aiStarters(L, { ...t, roster });
   if (five.some((x) => x.pid === p.pid)) return 'Starter';
-  const weakest = Math.min(...five.map((x) => R.effPower(L, x)));
-  return R.effPower(L, p) >= weakest - 6 ? 'Rotation' : 'Bench';
+  const weakest = Math.min(...five.map((x) => ovr(x, R.effPower(L, x))));
+  return ovr(p, R.effPower(L, p)) >= weakest - 6 ? 'Rotation' : 'Bench';
 }
 // Start the off-season and stop at re-signing if your deal is up.
 export function beginOffseason(L) {
@@ -537,7 +542,7 @@ export function marketOffers(L, from, old) {
   const out = [];
   for (const t of L.teams) {
     const need = !t.roster.some((pid) => L.players[pid].role === p.role) ? 6 : 0;
-    const fit = (t.stage === 'contender' ? (p.power - 80) * 0.4 : t.stage === 'rebuild' ? (p.potential - p.power) * 0.4 + (p.career <= 3 ? 3 : 0) : 0) + need;
+    const fit = (t.stage === 'contender' ? (ovr(p) - 80) * 0.4 : t.stage === 'rebuild' ? (p.potential - p.power) * 0.4 + (p.career <= 3 ? 3 : 0) : 0) + need;
     const per = r1(Math.min(R.maxDeal(), Math.max(1.2, ask * (0.8 + rand() * 0.35 + fit / 60) * payMult(L))));
     if (!O.capCheck(L, t, per).ok && O.capRoom(L, t) < 1.2) continue;
     const pay = r1(Math.max(1.2, Math.min(per, O.capRoom(L, t))));
@@ -643,12 +648,12 @@ function loanRecallCheck(L) {
   const parent = L.teams[ln.from];
   const ps = parent.roster.map((pid) => L.players[pid]);
   const five = R.aiStarters(L, parent);
-  const same = five.filter((q) => q.role === p.role).sort((a, b) => a.power - b.power)[0];
+  const same = five.filter((q) => q.role === p.role).sort((a, b) => ovr(a) - ovr(b))[0];
   const rand = () => R.nextRand(L);
   let why = null;
-  if (ps.some((q) => q.role === p.role && q.injury > 1 && q.power >= p.power - 6) && rand() < RECALL.injury) why = `Their ${p.role} starter got hurt. They need you.`;
+  if (ps.some((q) => q.role === p.role && q.injury > 1 && ovr(q) >= ovr(p) - 6) && rand() < RECALL.injury) why = `Their ${p.role} starter got hurt. They need you.`;
   else if (parent.streak <= -3 && rand() < RECALL.losing) why = `${parent.name} have lost ${-parent.streak} straight. They want a spark.`;
-  else if (same && p.power > same.power + 2 && rand() < RECALL.outgrown) why = `You've outgrown ${same.name}. They want you back in their five.`;
+  else if (same && ovr(p) > ovr(same) + 2 && rand() < RECALL.outgrown) why = `You've outgrown ${same.name}. They want you back in their five.`;
   if (!why) return null;
   ln.recalled = true;
   LN.bringBack(L, p.pid, 'recall');
@@ -673,8 +678,8 @@ export function tradeSuitors(L) {
   for (const t of L.teams) {
     if (t.i === mine.i) continue;
     // Their card of about your value, with a cap hit that works for them.
-    const back = t.roster.map((pid) => L.players[pid]).filter((x) => R.available(x) && Math.abs(x.power - p.power) <= 6 && x.series !== p.series)
-      .sort((a, b) => Math.abs(a.power - p.power) - Math.abs(b.power - p.power))[0];
+    const back = t.roster.map((pid) => L.players[pid]).filter((x) => R.available(x) && Math.abs(ovr(x) - ovr(p)) <= 6 && x.series !== p.series)
+      .sort((a, b) => Math.abs(ovr(a) - ovr(p)) - Math.abs(ovr(b) - ovr(p)))[0];
     if (!back) continue;
     const okThem = R.payroll(L, t) - R.capHit(back) + R.capHit(p) <= R.capOf(t) + 0.5;
     const okUs = R.payroll(L, mine) - R.capHit(p) + R.capHit(back) <= R.capOf(mine) + 0.5;

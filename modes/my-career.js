@@ -49,6 +49,7 @@ import * as LN from './dynasty-loans.js';
 import * as SL from './summer-league.js';
 import { summerView } from './summer-view.js';
 import { go } from '../core/router.js';
+import { ovr } from '../core/overall.js';
 
 const auraShown = new Set(); // season wrap-ups that already showed the aura burst
 
@@ -61,6 +62,7 @@ const ROLE_CLASS = (r) => `role-${(r || '').toLowerCase()}`;
 
 const help = howToPlay('my-career', 'My Career', [
   'You are one fighter in the Anime Fighting League, not the coach. Make a new fighter or bring one in from Forbidden Fusion.',
+  'Overall (OVR) is the big number on every card: Power plus what Aura and Clutch are worth in a fight (Chaos barely counts; it only makes hits swing). Power is still the stat you train, and still what sets health and attack.',
   'Where you come from: every new fighter can reach 99. A Blue-chip gets there fastest (about 5 seasons if you play well), Balanced in about 6, Raw talent in about 7. Raw talent can break out in any of his first 7 seasons, not just the first 3.',
   'A Fusion fighter starts over as a rookie: a 99 in the Tower comes in around 74 with a high ceiling, and a deep Tower record helps your draft stock.',
   'Draft night: the picks roll in on their own until a team calls your name. Skip to my pick jumps ahead. Two rounds; nobody is guaranteed a spot.',
@@ -122,7 +124,7 @@ export async function render() {
     save: () => save(),
     getKey: () => L?.career?.phoneKey || 'p',
     setKey: (k) => { if (L?.career) { L.career.phoneKey = k; save(); } },
-    widgets: () => (live() ? [[`${C.me(L).power}`, 'POWER'], [`${C.myTeam(L).w}-${C.myTeam(L).l}`, C.myTeam(L).abbr], [(CP.phoneOf(L).followers || 0).toLocaleString(), 'FANS']] : []),
+    widgets: () => (live() ? [[`${ovr(C.me(L))}`, 'OVR'], [`${C.myTeam(L).w}-${C.myTeam(L).l}`, C.myTeam(L).abbr], [(CP.phoneOf(L).followers || 0).toLocaleString(), 'FANS']] : []),
     empty: () => 'Your coach, your agent and your teammates text you here.',
     dateCtx: () => null,
     streakPerk: `gives +${CP.SNAP_AURA} Aura for your next fight (up to +3)`,
@@ -516,7 +518,7 @@ export async function render() {
       h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'THE BOARD'),
         last.length ? h('ul', { class: 'dy-list' }, last.map((x, k) => { const q = L.players[x.pid]; return h('li', { class: `${q?.me ? 'is-you' : ''}${k === 0 && fresh ? ' mc-pick-new' : ''}` },
           h('span', { class: 'dy-num' }, x.round === 2 ? `R2·${x.pick - (o.r1 || 0)}` : `${x.pick}`), crest(team(x.team), 24),
-          h('span', { class: 'dy-list-text' }, h('span', {}, q?.name || '—'), h('span', { class: 'caption muted' }, `${team(x.team).abbr} · ${q?.role || ''} · ${q?.power || ''}`))); }))
+          h('span', { class: 'dy-list-text' }, h('span', {}, q?.name || '—'), h('span', { class: 'caption muted' }, `${team(x.team).abbr} · ${q?.role || ''} · ${q ? `${ovr(q)} OVR` : ''}`))); }))
           : h('p', { class: 'caption muted' }, 'No picks yet. The first team is on the clock.'))));
   }
 
@@ -546,7 +548,7 @@ export async function render() {
     return h('article', { class: 'osm-page osm-spot' }, OSM_TINT(t),
       h('p', { class: 'osm-section' }, `ONE ON ONE · ${p.name.toUpperCase()}`),
       h('div', { class: 'osm-spot-star' }, h('div', { class: 'osm-potm-pic' }, face(p, 'card')),
-        h('div', {}, h('p', { class: 'osm-dek' }, `${p.role} · ${t.name} · Power ${p.power}`),
+        h('div', {}, h('p', { class: 'osm-dek' }, `${p.role} · ${t.name} · OVR ${ovr(p)}`),
           st ? h('p', { class: 'osm-body' }, `${st.gp} game${st.gp === 1 ? '' : 's'} · ${st.w}-${st.l} · ${Math.round(st.dmg).toLocaleString()} damage · ${st.ko} KO${st.ko === 1 ? '' : 's'}`) : null)),
       (() => { const ch = L.career.charity; return ch && ch.season === m.season && !m.preseason && !m.playoff && ch.week > m.week - R.MAG_EVERY && ch.week <= m.week + 1 ? h('p', { class: 'osm-body gold' }, `Off the floor: ${p.name} ran a youth clinic for local kids this month. The coaches noticed.`) : null; })(), // v0.62.0: charity event
       ran ? ran.answers.map((a) => h('div', {}, h('p', { class: 'osm-qhead' }, a.q.toUpperCase()), h('blockquote', { class: 'osm-quote' }, a.text, h('cite', {}, ` · ${p.name}`)))) : h('p', { class: 'osm-body' }, 'No press conference in this issue.'),
@@ -581,7 +583,7 @@ export async function render() {
           h('span', { class: 'caption muted' }, `💰 ${C.contractLine(p)}${p.contract?.left === 1 ? ' · CONTRACT YEAR' : ''}`)),
         crest(t, 56)),
       h('div', { class: 'mc-stats' },
-        stat('POWER', `${p.power}`, `max ${R.maxOf(p)}`), stat('AURA', p.aura), stat('CLUTCH', p.clutch), stat('CHAOS', p.chaos), stat('HYPE', p.hype),
+        stat('OVR', `${ovr(p)}`, 'Overall'), stat('POWER', `${p.power}`, `max ${R.maxOf(p)}`), stat('AURA', p.aura), stat('CLUTCH', p.clutch), stat('CHAOS', p.chaos), stat('HYPE', p.hype),
         stat('POINTS', p.sp || 0, p.power >= R.STAR_LINE ? '2 per +1' : '')),
       h('div', { class: 'mc-trust' }, h('span', { class: 'label-spaced' }, `${C.standing(L).toUpperCase()} · COACH TRUST ${trust} (${C.trustLabel(L)})`), h('span', { class: 'mc-bar' }, h('span', { style: `width:${trust}%` }))),
       staminaBar(p),
@@ -606,7 +608,7 @@ export async function render() {
     const preview = h('section', { class: 'dy-panel mc-locker-card' },
       h('div', { class: 'mc-locker-face' }, face(p, 'lg')),
       plate(p),
-      h('span', { class: `caption ${ROLE_CLASS(p.role)}` }, `${p.role}${p.second ? ` / ${p.second}` : ''} · Power ${p.power}`),
+      h('span', { class: `caption ${ROLE_CLASS(p.role)}` }, `${p.role}${p.second ? ` / ${p.second}` : ''} · OVR ${ovr(p)} · Power ${p.power}`),
       gearStrip());
     const slotRow = (slot) => {
       const items = G.GEAR.filter((g) => g.slot === slot.id);
@@ -754,18 +756,18 @@ export async function render() {
   }
   function teamPanel() {
     const t = C.myTeam(L);
-    const ps = t.roster.map((pid) => L.players[pid]).sort((a, b) => b.power - a.power);
+    const ps = t.roster.map((pid) => L.players[pid]).sort((a, b) => ovr(b) - ovr(a));
     const five = new Set(R.aiStarters(L, t).map((x) => x.pid));
     return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, `${t.name.toUpperCase()} · ${t.w}-${t.l}`),
       h('p', { class: 'caption muted' }, `Coach ${t.coachName} (${CT.typeOf(t).icon} ${CT.label(t)}). ★ = the coach's five right now.`),
       h('ul', { class: 'dy-list' }, ps.map((q) => h('li', { class: q.me ? 'is-you' : '' }, face(q, 'sm'),
-        h('span', { class: 'dy-list-text' }, h('span', {}, `${five.has(q.pid) ? '★ ' : ''}${q.name}`), h('span', { class: `caption ${ROLE_CLASS(q.role)}` }, `${q.role} · ${q.power}${q.injury ? ` · OUT ${q.injury} wk` : ''}`))))));
+        h('span', { class: 'dy-list-text' }, h('span', {}, `${five.has(q.pid) ? '★ ' : ''}${q.name}`), h('span', { class: `caption ${ROLE_CLASS(q.role)}` }, `${q.role} · ${ovr(q)} OVR${q.injury ? ` · OUT ${q.injury} wk` : ''}`))))));
   }
   // v0.62.0: look at any team: record, coach, roster, and where you'd fit.
   function teamSheet(ti) {
     const t = team(ti); const p = P();
-    const ps = t.roster.map((pid) => L.players[pid]).filter(Boolean).sort((a, b) => b.power - a.power);
-    const ahead = ps.filter((x) => x.pid !== p.pid && x.role === p.role && x.power > p.power).length;
+    const ps = t.roster.map((pid) => L.players[pid]).filter(Boolean).sort((a, b) => ovr(b) - ovr(a));
+    const ahead = ps.filter((x) => x.pid !== p.pid && x.role === p.role && ovr(x) > ovr(p)).length;
     const same = ps.filter((x) => x.pid !== p.pid && x.role === p.role).length;
     const five = new Set(R.aiStarters(L, t).map((x) => x.pid));
     sheet({ title: t.name.toUpperCase(), wide: true, content: h('div', { class: 'mc-teamview' },
@@ -775,7 +777,7 @@ export async function render() {
       p.team === ti ? null : h('p', { class: `caption ${ahead === 0 ? 'win' : ahead >= 2 ? 'loss' : 'gold'}` },
         same === 0 ? `They have no ${p.role}. You'd walk right into the lineup.` : ahead === 0 ? `At ${p.role}: you'd be the best of their ${same + 1}.` : `At ${p.role}: ${ahead} of their ${same} ${ahead === 1 ? 'has' : 'have'} more Power than you (${p.power}).`),
       h('ul', { class: 'dy-mini-roster' }, ps.map((x) => h('li', { class: x.role === p.role ? 'is-role' : '' }, face(x, 'sm'), h('span', {}, `${x.name}${x.pid === p.pid ? ' (you)' : ''}`),
-        h('span', { class: 'caption muted' }, `${x.role}${five.has(x.pid) ? ' ★' : ''}`), h('span', { class: 'dy-num' }, String(x.power))))),
+        h('span', { class: 'caption muted' }, `${x.role}${five.has(x.pid) ? ' ★' : ''}`), h('span', { class: 'dy-num' }, String(ovr(x)))))),
       h('p', { class: 'caption muted' }, '★ = the coach\'s five right now. Gold outline = your role.')) });
   }
   function leaguePanel() {
@@ -859,7 +861,7 @@ export async function render() {
     const p = P(); const o = L.career.off.offer; const t = team(o.team);
     fill(root, header('Contract time', () => drawFiles()), h('div', { class: 'dy-content' },
       h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h gold' }, 'YOUR CONTRACT IS UP'),
-        h('div', { class: 'mc-me-row' }, face(p, 'lg'), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, p.name), h('span', { class: 'caption muted' }, `Power ${p.power} · Hype ${p.hype} · you're asking about ${o.ask} a season`))),
+        h('div', { class: 'mc-me-row' }, face(p, 'lg'), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, p.name), h('span', { class: 'caption muted' }, `OVR ${ovr(p)} · Hype ${p.hype} · you're asking about ${o.ask} a season`))),
         coachSays(V.agentOnResign(CP.agentOf(L).id, t.name, C.trustOf(L)), CP.agentOf(L).name),
         h('p', { class: 'caption muted' }, `Coach trust (${C.trustOf(L)}) shapes their number: higher trust, better offer.`),
         h('ul', { class: 'dy-list' }, offerRow({ ...o, stage: t.stage, former: true }, async () => { C.acceptResign(L); await save(); sfx.play('correct'); toast(`Re-signed with ${t.name}.`); draw(); }, V.RESIGN))),
@@ -875,7 +877,7 @@ export async function render() {
     fill(root, header('Free agency', () => drawFiles()), h('div', { class: 'dy-content' },
       h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h gold' }, 'YOUR OFFERS'),
         coachSays(V.agentOnMarket(CP.agentOf(L).id), CP.agentOf(L).name),
-        h('p', { class: 'caption muted' }, `${p.name} · Power ${p.power} · ${p.role}. Pick where you play next.`),
+        h('p', { class: 'caption muted' }, `${p.name} · OVR ${ovr(p)} · ${p.role}. Pick where you play next.`),
         h('ul', { class: 'dy-list mc-offers' }, offers.map((o, k) => offerRow(o, async () => {
           if (!(await confirmSheet({ title: `SIGN WITH ${team(o.team).name.toUpperCase()}?`, message: `${o.per} a season for ${o.years} season${o.years === 1 ? '' : 's'}.${o.former ? '' : ' New team, new coach: trust starts at 50.'}`, confirmLabel: 'Sign' }))) return;
           C.signWith(L, k); await save(); sfx.play('correct'); toast(`You're a ${team(o.team).name} now.`); tab = 'week'; draw();

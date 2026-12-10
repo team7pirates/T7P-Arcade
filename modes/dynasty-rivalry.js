@@ -9,6 +9,7 @@
 // (both run on this league engine).
 
 import * as R from './dynasty-rules.js';
+import { ovr } from '../core/overall.js';
 
 const CAP = 100;
 const DECAY = 0.75;          // each off-season, heat keeps 75%
@@ -55,7 +56,7 @@ function tradesSinceLast(L) {
   for (let k = L.heatTrades || 0; k < list.length; k++) {
     const t = list[k];
     const moved = [...(t.aGot || []), ...(t.bGot || [])].map((pid) => L.players[pid]).filter(Boolean);
-    add(L, t.a, t.b, TRADE + (moved.some((p) => p.power >= STAR) ? STAR_TRADE : 0));
+    add(L, t.a, t.b, TRADE + (moved.some((p) => ovr(p) >= STAR) ? STAR_TRADE : 0));
   }
   L.heatTrades = list.length;
 }

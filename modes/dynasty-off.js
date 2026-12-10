@@ -11,6 +11,7 @@ import * as LG from './dynasty-legacy.js';
 import './dynasty-loans.js'; // v0.58.0: registers the loan hooks
 
 const { ROLES, CAP, ROSTER_SIZE, MAX_PER_SERIES, SCOUT_COST } = R;
+import { ovr, ovrOf } from '../core/overall.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const r1 = (n) => Math.round(n * 10) / 10;
 const randOf = (L) => () => R.nextRand(L);
@@ -52,7 +53,7 @@ export function capCheck(L, t, per, drop = [], extra = 0) {
 }
 
 // ---------- Small helpers ----------
-export const asking = (p) => R.payFor(p.power, p.hype, p.lowKey);
+export const asking = (p) => R.payFor(R.payOvr(p), p.hype, p.lowKey);
 export const capRoom = (L, t) => r1(R.capOf(t) - R.payroll(L, t));
 // v0.58.0: a card loaned out still holds his spot; a card loaned in uses the loan slot.
 export const openSpots = (L, t) => ROSTER_SIZE - t.roster.filter((pid) => !(L.players[pid]?.loan && L.players[pid].loan.to === t.i)).length - (t.loansOut || []).length;
@@ -193,16 +194,18 @@ function makeProspect(L, f, rand, used) {
   const dev = gen ? 2 : bust ? 0 : gem ? (rand() < 0.2 ? 2 : 1) : (() => { const x = rand(); return x < 0.8 ? 0 : x < 0.95 ? 1 : 2; })();
   const power = 60 + Math.floor(rand() * 17);
   const potential = gen ? 94 + Math.floor(rand() * 6) : bust ? power + Math.floor(rand() * 3) : Math.min(94, power + 6 + Math.floor(rand() * 15));
+  const aura = 40 + Math.floor(rand() * 20); const clutch = 40 + Math.floor(rand() * 25); const chaos = 30 + Math.floor(rand() * 40);
+  const top = ovrOf(potential, aura, clutch, chaos); // v0.63.0: the AI's read goes by the Overall he can reach
   const est = (potential - 62) / 7 + (rand() - 0.5) * 1.8;
   const iron = rand() < 0.05;
   return {
     pid: L.nextPid++, cid: f.cid, name: prospectName(rand, used), series: f.series, franchise: f.franchise, portrait: !!f.portrait,
     role: f.role, second: f.second || null, power, potential,
-    aura: 40 + Math.floor(rand() * 20), clutch: 40 + Math.floor(rand() * 25), chaos: 30 + Math.floor(rand() * 40),
+    aura, clutch, chaos,
     dev, iron, career: 0, careerLen: iron ? 9 + Math.floor(rand() * 2) : 4 + Math.floor(rand() * 3),
     lowKey: rand() < 0.25, hype: 50, fatigue: 0, injury: 0, mileage: 0, team: null, contract: null, growth: 0,
     stats: { gp: 0, dmg: 0, ko: 0, sp: 0, w: 0, l: 0 }, lastStats: null,
-    prospect: true, stars: clamp(Math.round(est), 1, 5), scout: 0, gen, bust, gem, aiEye: potential + Math.round((rand() - 0.5) * 8),
+    prospect: true, stars: clamp(Math.round(est), 1, 5), scout: 0, gen, bust, gem, aiEye: top + Math.round((rand() - 0.5) * 8),
   };
 }
 
@@ -267,9 +270,9 @@ export function startOffseason(L) {
     if (p.retired || p.prospect) continue;
     if (p.career >= p.careerLen && !p.me) { // v0.41.0: a My Career fighter decides when he retires
       const t = p.team != null ? L.teams[p.team] : null;
-      retired.push({ pid: p.pid, team: p.team, name: p.name, power: p.power, seasons: p.career, series: p.series, iron: p.iron });
-      if (p.power >= 95) {
-        L.pantheon.push({ pid: p.pid, cid: p.cid, name: p.name, series: p.series, power: p.power, seasons: p.career, team: p.team, season: L.season, portrait: p.portrait });
+      retired.push({ pid: p.pid, team: p.team, name: p.name, power: p.power, ovr: ovr(p), seasons: p.career, series: p.series, iron: p.iron });
+      if (ovr(p) >= 95) {
+        L.pantheon.push({ pid: p.pid, cid: p.cid, name: p.name, series: p.series, power: p.power, ovr: ovr(p), seasons: p.career, team: p.team, season: L.season, portrait: p.portrait });
         inducted.push(p.pid);
       }
       if (t) t.roster = t.roster.filter((x) => x !== p.pid);
@@ -285,8 +288,8 @@ export function startOffseason(L) {
     if (p.contract) p.contract.left -= 1;
     if (p.team == null && p.contract) p.contract = null;
   }
-  if (inducted.length) news(L, { kind: 'PANTHEON', team: L.players[inducted[0]].team ?? 0, title: `${inducted.map((pid) => L.players[pid].name).join(', ')} enter${inducted.length === 1 ? 's' : ''} the Generational Pantheon`, text: 'Retired at 95+ Power. The AFL will not see their like again.' });
-  const big = retired.slice().sort((a, b) => b.power - a.power)[0];
+  if (inducted.length) news(L, { kind: 'PANTHEON', team: L.players[inducted[0]].team ?? 0, title: `${inducted.map((pid) => L.players[pid].name).join(', ')} enter${inducted.length === 1 ? 's' : ''} the Generational Pantheon`, text: 'Retired at 95+ Overall. The AFL will not see their like again.' });
+  const big = retired.slice().sort((a, b) => (b.ovr ?? b.power) - (a.ovr ?? a.power))[0];
   if (big) news(L, { kind: 'RETIRED', team: big.team ?? 0, title: `${big.name} retires after ${big.seasons} seasons`, text: `${retired.length} cards called it a career this off-season.` });
   const coaching = coachCarousel(L);
   if (R.hooks.afterRetire) R.hooks.afterRetire(L, retired); // v0.47.0: Ring of Honor and award names
@@ -461,18 +464,18 @@ function releaseUnsigned(L, ti) {
 function aiResign(L) {
   for (const t of L.teams) {
     if (L.user && t.i === L.user.team) continue;
-    const exp = expiring(L, t).sort((a, b) => b.power - a.power);
+    const exp = expiring(L, t).sort((a, b) => ovr(b) - ovr(a));
     const kept = roster(L, t).filter((p) => !exp.includes(p));
-    const median = [...roster(L, t)].sort((a, b) => a.power - b.power)[Math.floor(t.roster.length / 2)]?.power ?? 70;
+    const median = [...roster(L, t)].sort((a, b) => ovr(a) - ovr(b)).map((q) => ovr(q))[Math.floor(t.roster.length / 2)] ?? 70;
     for (const p of exp) {
       // v0.29.0: a card you swayed won't re-sign.
       if (p.swayed?.season === L.season && p.swayed.team !== t.i) { letGo(L, p.pid); continue; }
       const ask = askFor(L, p, t);
       const pay = kept.reduce((n, q) => n + R.capHit(q), 0) + (t.dead || 0);
-      const wanted = t.stage === 'rebuild' ? (p.career <= 3 && p.potential >= p.power + 4) || p.power >= median + 4
-        : t.stage === 'contender' ? p.power >= median - 2 : p.power >= median;
+      const wanted = t.stage === 'rebuild' ? (p.career <= 3 && p.potential >= p.power + 4) || ovr(p) >= median + 4
+        : t.stage === 'contender' ? ovr(p) >= median - 2 : ovr(p) >= median;
       if (wanted && capCheck(L, t, ask).ok) { resign(L, p.pid, Math.min(wantYears(p), 3)); kept.push(p); }
-      else if (wanted && t.tagged == null && p.power >= 86 && franchiseTag(L, p.pid)) { kept.push(p); news(L, { kind: 'TAGGED', team: t.i, title: `${t.name} tag ${p.name}`, text: `One more season, at ${tagPrice(L, p)}. The franchise tag keeps the star home.` }); }
+      else if (wanted && t.tagged == null && ovr(p) >= 86 && franchiseTag(L, p.pid)) { kept.push(p); news(L, { kind: 'TAGGED', team: t.i, title: `${t.name} tag ${p.name}`, text: `One more season, at ${tagPrice(L, p)}. The franchise tag keeps the star home.` }); }
       else letGo(L, p.pid);
     }
   }
@@ -522,7 +525,7 @@ function aiUpgrades(L) {
     for (const p of cands) {
       if ((t.upgrades || 0) >= UPGRADES_PER_TEAM) break;
       if (R.payroll(L, t) + upgradeCost(p).extra > R.capOf(t)) continue;
-      if (t.stage === 'contender' && p.power < 80) continue;
+      if (t.stage === 'contender' && ovr(p) < 80) continue;
       upgrade(L, p.pid);
     }
   }
@@ -630,7 +633,7 @@ function aiChoose(L, t, rand) {
   const board = draftBoard(L).filter((p) => seriesCount(L, t, p.series) < MAX_PER_SERIES);
   let best = null; let bv = -Infinity;
   for (const p of board) {
-    const v = p.aiEye + (need.has(p.role) ? 4 : 0) + (t.stage === 'contender' ? p.power * 0.2 : 0) + rand() * 3;
+    const v = p.aiEye + (need.has(p.role) ? 4 : 0) + (t.stage === 'contender' ? ovr(p) * 0.2 : 0) + rand() * 3;
     if (v > bv) { bv = v; best = p; }
   }
   return best;
@@ -691,7 +694,7 @@ export function interest(L, p, t, offer) {
   parts.money = clamp((ratio - 0.75) / 0.5, 0, 1) * 40;
   const wins = t.w;
   parts.winning = clamp(wins / 10, 0, 1) * (p.lowKey ? 26 : 18);
-  const ahead = roster(L, t).filter((q) => q.role === p.role && q.power >= p.power).length;
+  const ahead = roster(L, t).filter((q) => q.role === p.role && ovr(q) >= ovr(p)).length;
   parts.time = (ahead === 0 ? 1 : ahead === 1 ? 0.45 : 0.1) * (p.lowKey ? 24 : 14);
   const same = seriesCount(L, t, p.series);
   parts.friends = (same === 0 ? 0 : same === 1 ? 0.6 : 1) * 8;
@@ -730,10 +733,10 @@ export function makeOffer(L, pid, per, years) {
 export const withdraw = (L, pid) => { delete L.off.fa.offers[pid]; };
 
 function aiValue(L, t, p) {
-  if (t.stage === 'rebuild') return p.potential * 0.6 + p.power * 0.4 - p.career * 1.5;
-  if (t.stage === 'contender') return p.power + (p.hype - 50) * 0.04;
-  const need = !roster(L, t).some((q) => q.role === p.role && q.power >= p.power - 2);
-  return p.power + (need ? 5 : 0);
+  if (t.stage === 'rebuild') return ovr(p, p.potential) * 0.6 + ovr(p) * 0.4 - p.career * 1.5;
+  if (t.stage === 'contender') return ovr(p) + (p.hype - 50) * 0.04;
+  const need = !roster(L, t).some((q) => q.role === p.role && ovr(q) >= ovr(p) - 2);
+  return ovr(p) + (need ? 5 : 0);
 }
 
 export function resolveRound(L) {
@@ -759,7 +762,7 @@ export function resolveRound(L) {
   }
   const bar = FA_BAR[fa.round - 1];
   const signed = [];
-  const order = [...bids.keys()].map((pid) => L.players[pid]).sort((a, b) => b.power - a.power);
+  const order = [...bids.keys()].map((pid) => L.players[pid]).sort((a, b) => ovr(b) - ovr(a));
   for (const p of order) {
     const list = bids.get(p.pid)
       .filter((b) => faSpots(L, L.teams[b.ti]) > 0)
@@ -777,7 +780,7 @@ export function resolveRound(L) {
       signed.push({ pid: p.pid, team: null, user: true, missed: true, score: userBid.i.score, bar });
     }
   }
-  const big = signed.filter((s) => s.team != null).sort((a, b) => L.players[b.pid].power - L.players[a.pid].power)[0];
+  const big = signed.filter((s) => s.team != null).sort((a, b) => ovr(L.players[b.pid]) - ovr(L.players[a.pid]))[0];
   if (big) news(L, { kind: 'SIGNED', team: big.team, title: `${L.teams[big.team].name} land ${L.players[big.pid].name}`, text: `${big.per} a season for ${big.years} season${big.years > 1 ? 's' : ''}. The biggest name in round ${fa.round} of free agency.` });
   fa.results.push({ round: fa.round, signed });
   fa.offers = {};
@@ -791,7 +794,7 @@ function faCleanup(L) {
   for (const t of L.teams) {
     if (L.user && t.i === L.user.team) continue;
     while (openSpots(L, t) > 0) {
-      let p = faPool(L).filter((q) => seriesCount(L, t, q.series) < MAX_PER_SERIES).sort((a, b) => b.power - a.power)[0];
+      let p = faPool(L).filter((q) => seriesCount(L, t, q.series) < MAX_PER_SERIES).sort((a, b) => ovr(b) - ovr(a))[0];
       if (!p) { const add = addNewcomers(L, 1); if (!add.length) break; p = L.players[add[0]]; }
       signMinimum(L, t.i, p.pid, bargainPrice(p));
     }
@@ -815,7 +818,7 @@ export function signMinimum(L, ti, pid, per = MIN_SALARY) {
 export function fillWithMinimum(L) {
   const t = L.teams[L.user.team]; const out = [];
   while (openSpots(L, t) > 0) {
-    let p = faPool(L).filter((q) => seriesCount(L, t, q.series) < MAX_PER_SERIES).sort((a, b) => b.power - a.power)[0];
+    let p = faPool(L).filter((q) => seriesCount(L, t, q.series) < MAX_PER_SERIES).sort((a, b) => ovr(b) - ovr(a))[0];
     if (!p) { const add = addNewcomers(L, 1); if (!add.length) break; p = L.players[add[0]]; }
     signMinimum(L, t.i, p.pid, bargainPrice(p)); out.push(p.pid);
   }
@@ -866,12 +869,12 @@ export const tradeClosedWhy = (L) => (L.phase === 'offseason'
 // a few pieces away pays for the role it is missing.
 export function tradeValue(L, p, t) {
   const hit = R.capHit(p); const left = p.contract?.left || 1;
-  if (t.stage === 'rebuild') return p.potential * 0.55 + p.power * 0.35 + Math.max(0, 5 - p.career) * 3 - hit * 0.45 - (p.career >= 6 ? 8 : 0);
-  if (t.stage === 'contender') return p.power * 1.05 + (p.hype - 50) * 0.06 - hit * 0.12 - (p.career <= 1 ? 2 : 0);
+  if (t.stage === 'rebuild') return ovr(p, p.potential) * 0.55 + ovr(p) * 0.35 + Math.max(0, 5 - p.career) * 3 - hit * 0.45 - (p.career >= 6 ? 8 : 0);
+  if (t.stage === 'contender') return ovr(p) * 1.05 + (p.hype - 50) * 0.06 - hit * 0.12 - (p.career <= 1 ? 2 : 0);
   const starters = R.aiStarters(L, t);
-  const weakest = starters.filter((q) => q.role === p.role).sort((a, b) => a.power - b.power)[0];
-  const fills = !weakest || p.power > weakest.power + 2;
-  return p.power * 0.9 + (fills ? 7 : 0) + (p.potential - p.power) * 0.15 - hit * 0.25 - left * 0.3;
+  const weakest = starters.filter((q) => q.role === p.role).sort((a, b) => ovr(a) - ovr(b))[0];
+  const fills = !weakest || ovr(p) > ovr(weakest) + 2;
+  return ovr(p) * 0.9 + (fills ? 7 : 0) + (p.potential - p.power) * 0.15 - hit * 0.25 - left * 0.3;
 }
 
 // give: user's pids, get: their pids. Same number each way keeps rosters at 10.
@@ -941,23 +944,23 @@ export function findTrades(L, { need = null, shop = null, max = 3 } = {}) {
     const s = L.players[shop]; if (!free(s) || s.team !== me.i) return [];
     for (const t of L.teams) {
       if (t.i === me.i) continue;
-      const theirs = roster(L, t).filter(free).sort((a, b) => b.power - a.power);
+      const theirs = roster(L, t).filter(free).sort((a, b) => ovr(b) - ovr(a));
       for (const c of theirs) {
         const ev = evaluateTrade(L, t.i, [s.pid], [c.pid]);
         if (ev.ok) { out.push({ ti: t.i, give: [s.pid], get: [c.pid], score: ev.score }); break; }
       }
     }
-    return out.sort((a, b) => L.players[b.get[0]].power - L.players[a.get[0]].power).slice(0, max);
+    return out.sort((a, b) => ovr(L.players[b.get[0]]) - ovr(L.players[a.get[0]])).slice(0, max);
   }
-  const atRole = roster(L, me).filter((p) => p.role === need).map((p) => p.power);
+  const atRole = roster(L, me).filter((p) => p.role === need).map((p) => ovr(p));
   const bar = atRole.length ? Math.min(...atRole) : 0;
-  const wanted = Object.values(L.players).filter((p) => p.team != null && p.team !== me.i && p.role === need && free(p) && p.power > bar)
-    .sort((a, b) => b.power - a.power).slice(0, 40);
+  const wanted = Object.values(L.players).filter((p) => p.team != null && p.team !== me.i && p.role === need && free(p) && ovr(p) > bar)
+    .sort((a, b) => ovr(b) - ovr(a)).slice(0, 40);
   const cheap = mine.slice().sort((a, b) => myVal(a) - myVal(b));
   for (const c of wanted) {
     if (used.has(c.team) || out.length >= max) continue;
     for (const g of cheap) {
-      if (g.role === need && (atRole.length <= 1 || g.power >= c.power)) continue; // don't send your only one, or a better one
+      if (g.role === need && (atRole.length <= 1 || ovr(g) >= ovr(c))) continue; // don't send your only one, or a better one
       const ev = evaluateTrade(L, c.team, [g.pid], [c.pid]);
       if (ev.ok) { out.push({ ti: c.team, give: [g.pid], get: [c.pid], score: ev.score }); used.add(c.team); break; }
     }
@@ -996,7 +999,7 @@ function aiTryTrade(L, rand) {
   const buyers = L.teams.filter((t) => t.stage === 'contender' && (!L.user || t.i !== L.user.team));
   if (!sellers.length || !buyers.length) return;
   const s = sellers[Math.floor(rand() * sellers.length)]; const b = buyers[Math.floor(rand() * buyers.length)];
-  const vet = roster(L, s).filter((p) => p.career >= 4 && p.injury <= 0 && !p.me && !p.loan).sort((x, y) => y.power - x.power)[0];
+  const vet = roster(L, s).filter((p) => p.career >= 4 && p.injury <= 0 && !p.me && !p.loan).sort((x, y) => ovr(y) - ovr(x))[0];
   const kid = roster(L, b).filter((p) => p.career <= 2 && p.injury <= 0 && !p.me && !p.loan && p.pid !== vet?.pid).sort((x, y) => (y.potential - y.power) - (x.potential - x.power))[0];
   if (!vet || !kid) return;
   if (seriesCount(L, b, vet.series, [kid.pid]) >= MAX_PER_SERIES || seriesCount(L, s, kid.series, [vet.pid]) >= MAX_PER_SERIES) return;

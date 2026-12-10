@@ -7,13 +7,14 @@
 
 import * as R from './dynasty-rules.js';
 import * as RV from './dynasty-rivalry.js';
+import { ovr } from '../core/overall.js';
 
 export const TONES = { confident: 'Confident', humble: 'Humble', fiery: 'Fiery', funny: 'Funny' };
 const pick = (L, xs) => xs[Math.floor(R.nextRand(L) * xs.length)];
 const myT = (L) => L.teams[L.user.team];
 const roster = (L, t) => t.roster.map((pid) => L.players[pid]);
-const star = (L, t) => roster(L, t).slice().sort((a, b) => b.power - a.power)[0];
-const rookie = (L, t) => roster(L, t).filter((p) => p.career === 1).sort((a, b) => b.power - a.power)[0];
+const star = (L, t) => roster(L, t).slice().sort((a, b) => ovr(b) - ovr(a))[0];
+const rookie = (L, t) => roster(L, t).filter((p) => p.career === 1).sort((a, b) => ovr(b) - ovr(a))[0];
 // The next big rivalry game in the coming 3 weeks.
 function nextRival(L) {
   const t = myT(L);

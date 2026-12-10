@@ -9,6 +9,7 @@
 
 import * as R from './dynasty-rules.js';
 import * as MD from './dynasty-media.js';
+import { ovr } from '../core/overall.js';
 
 export const ARCHIVE_KEY = 'dynasty:legacy';
 export const COUNTDOWN_FROM = 60;   // start the "legends remain" countdown here
@@ -43,7 +44,7 @@ export function seasonStartNews(L) {
   if (left === 0 || left > COUNTDOWN_FROM) return null;
   if (last === left) {
     return { kind: 'FAREWELL TOUR', title: `The farewell tour: the last ${left} legend${left === 1 ? '' : 's'} play their final season`,
-      text: `${legendsLeft(L).sort((a, b) => b.power - a.power).slice(0, 4).map((p) => p.name).join(', ')}${left > 4 ? ' and more' : ''}. When they go, an era of the AFL goes with them.` };
+      text: `${legendsLeft(L).sort((a, b) => ovr(b) - ovr(a)).slice(0, 4).map((p) => p.name).join(', ')}${left > 4 ? ' and more' : ''}. When they go, an era of the AFL goes with them.` };
   }
   return { kind: 'END OF AN ERA', title: `${left} legends remain in the AFL`, text: `${last} of them are in their final season. The made-up generation is taking over.` };
 }
@@ -60,7 +61,7 @@ export function issueTeaser(L) {
 export function checkEnd(L, retired) {
   if (L.era === 2 || L.complete || !L.user) return false;
   if (legendsLeft(L).length > 0) return false;
-  L.lastLegends = retired.filter((r) => isLegend(L.players[r.pid] || {})).sort((a, b) => b.power - a.power).map((r) => r.pid);
+  L.lastLegends = retired.filter((r) => isLegend(L.players[r.pid] || {})).sort((a, b) => ovr(b) - ovr(a)).map((r) => r.pid);
   return true;
 }
 

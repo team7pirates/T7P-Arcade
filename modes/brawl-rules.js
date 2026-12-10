@@ -3,6 +3,7 @@
 // the balance simulation in sim/ runs the same rules the game does.
 
 import { ROLES, beats } from '../core/combat.js';
+import { ovr } from '../core/overall.js';
 
 export const TEAMS = 8;
 export const PICKS = 5;                     // one per role
@@ -49,7 +50,7 @@ export function draftOrder(teams = TEAMS, rounds = PICKS) {
 export const neededRoles = (team) => ROLES.filter((r) => !team.some((c) => c.mainRole === r));
 
 // Draft value: Power first, a little for Aura and Clutch.
-export const draftValue = (c) => c.powerLevel + (c.aura + c.clutch) / 40;
+export const draftValue = (c) => ovr(c); // v0.63.0: Overall
 
 // AI pick: the best player for a role it still needs, with some noise so the
 // rival GMs make human-looking choices. Scarce roles get a small push once
@@ -95,7 +96,7 @@ export function chemistry(team) {
   return options[0] || { bonus: 0, label: '', text: '' };
 }
 
-export const teamPower = (team) => Math.round(team.reduce((n, c) => n + c.powerLevel, 0) / team.length);
+export const teamPower = (team) => Math.round(team.reduce((n, c) => n + ovr(c), 0) / team.length); // v0.63.0: average Overall
 export const teamRating = (team) => teamPower(team) + chemistry(team).bonus;
 
 // Cards as they fight in a match: chemistry and event bonuses added to Power.
@@ -126,7 +127,7 @@ export function nextRound(prev) {
 // The AI sets its order: mostly strongest first, sometimes a Tank to lead,
 // sometimes shuffled, so lineups aren't predictable.
 export function aiLineup(team, rand = Math.random) {
-  const byPower = team.slice().sort((a, b) => b.powerLevel - a.powerLevel);
+  const byPower = team.slice().sort((a, b) => ovr(b) - ovr(a));
   const roll = rand();
   if (roll < 0.5) return byPower;
   if (roll < 0.75) {
@@ -150,7 +151,7 @@ export function lineupScore(mine, theirs) {
   let s = 0;
   mine.forEach((c, i) => {
     const t = theirs[i] || theirs[theirs.length - 1];
-    s += (mine.length - i) * (matchup(c, t) * 10 + (c.powerLevel - t.powerLevel) * 0.3);
+    s += (mine.length - i) * (matchup(c, t) * 10 + (ovr(c) - ovr(t)) * 0.3);
   });
   return s;
 }

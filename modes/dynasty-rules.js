@@ -9,6 +9,7 @@
 // Release 2 ("The Off-season") lives in dynasty-off.js.
 
 import { runMatch, rng, beats, ROLES } from '../core/combat.js';
+import { ovr } from '../core/overall.js';
 import { aiLineup, rivalSwap, damageDealt, shuffle, matchup } from './brawl-rules.js';
 
 export const SAVE_VERSION = 1;
@@ -144,6 +145,12 @@ export const QUIZ = [
 
 // ---------- Money ----------
 // Cap hit per season from Power, nudged by Hype (low-key cards ignore Hype).
+// v0.63.0: contracts are priced on Overall. Drafted and created cards run a
+// little lower on Aura and Clutch than the original roster, so a league's
+// average Overall sits about 1.5 under its Power after a few seasons; the
+// shift keeps total payroll where it was (10-season sims, 3 leagues).
+export const PAY_OVR_SHIFT = 1;
+export const payOvr = (p) => ovr(p) + PAY_OVR_SHIFT;
 export function payFor(power, hype = 50, lowKey = false) {
   // v0.22.0: a flatter, higher curve (Khalil wanted higher salaries): Power 70 ≈ 6.7,
   // 80 ≈ 16, 90 ≈ 31, 94+ = the 35 max.
@@ -187,7 +194,7 @@ const blankStats = () => ({ gp: 0, dmg: 0, ko: 0, sp: 0, w: 0, l: 0 });
 // no more than 3 from one series, and each AI GM drafts with its own skill,
 // so the league has contenders and rebuilds from day one.
 function buildRosters(league, rand) {
-  const pool = Object.values(league.players).sort((a, b) => b.power - a.power);
+  const pool = Object.values(league.players).sort((a, b) => ovr(b) - ovr(a));
   const order = shuffle(league.teams.map((_, i) => i), rand);
   const skill = league.teams.map(() => rand() * 10);           // bigger = sloppier picks
   // The first three rounds go strictly in order, so stars bunch up on some
@@ -205,10 +212,10 @@ function buildRosters(league, rand) {
       for (const p of pool) {
         if (p.team != null) continue;
         if ((series[p.series] || 0) >= MAX_PER_SERIES) continue;
-        let v = p.power - rand() * skill[ti];
+        let v = ovr(p) - rand() * skill[ti];
         if (needRole && needRole.length && !needRole.includes(p.role)) v -= 30;
         if (v > bestV) { bestV = v; best = p; }
-        if (bestV > p.power + 1) break;
+        if (bestV > ovr(p) + 1) break;
       }
       best.team = ti;
       team.roster.push(best.pid);
@@ -220,7 +227,7 @@ function signAll(league, rand) {
   for (const p of Object.values(league.players)) {
     if (p.team == null) continue;
     const years = 1 + Math.floor(rand() * 4);
-    p.contract = { total: Math.round(payFor(p.power, p.hype, p.lowKey) * years * 10) / 10, years, left: years };
+    p.contract = { total: Math.round(payFor(payOvr(p), p.hype, p.lowKey) * years * 10) / 10, years, left: years };
   }
   // These deals were signed in past seasons, for less: every team starts at
   // 84–97% of the cap, so the cap matters from day one.
@@ -376,9 +383,9 @@ export function winChance(league, home, away) {
   return 1 / (1 + Math.exp(-d / 3.2));
 }
 export function strength(league, team) {
-  const ps = team.roster.map((pid) => league.players[pid]).sort((a, b) => b.power - a.power);
-  const top = ps.slice(0, 5).reduce((n, p) => n + p.power, 0) / 5;
-  const depth = ps.slice(5).reduce((n, p) => n + p.power, 0) / Math.max(1, ps.length - 5);
+  const ps = team.roster.map((pid) => league.players[pid]).sort((a, b) => ovr(b) - ovr(a));
+  const top = ps.slice(0, 5).reduce((n, p) => n + ovr(p), 0) / 5;
+  const depth = ps.slice(5).reduce((n, p) => n + ovr(p), 0) / Math.max(1, ps.length - 5);
   return top * 0.8 + depth * 0.2;
 }
 export function stageOf(league, team) {
@@ -558,7 +565,7 @@ export function aiStarters(league, team) {
   // v0.42.0: a top-7 pick starts in his rookie season (the same rule My Career uses).
   const topRookie = (p) => p.career === 1 && p.draftPick != null && p.draftPick <= 7 && p.draftSeason === league.season - 1;
   // v0.58.0: a card on loan here was promised a start.
-  const score = (p) => effPower(league, p) - (p.fatigue > 60 ? 6 : 0) + (topRookie(p) ? 25 : 0) + (p.loan && p.loan.to === team.i ? 40 : 0);
+  const score = (p) => ovr(p, effPower(league, p)) - (p.fatigue > 60 ? 6 : 0) + (topRookie(p) ? 25 : 0) + (p.loan && p.loan.to === team.i ? 40 : 0);
   const chosen = [];
   for (const r of ROLES) {
     const best = ps.filter((p) => p.role === r && !chosen.includes(p)).sort((a, b) => score(b) - score(a))[0];
@@ -582,7 +589,7 @@ export function aiOrder(league, team, rand) {
 
 // The rival's final swap against the user's locked lineup.
 export function rivalAnswer(league, theirPids, myPids, rand) {
-  const toCard = (pid) => { const p = league.players[pid]; return { pid, mainRole: p.role, powerLevel: effPower(league, p) }; };
+  const toCard = (pid) => { const p = league.players[pid]; return { pid, mainRole: p.role, powerLevel: effPower(league, p), aura: p.aura, clutch: p.clutch, chaos: p.chaos }; };
   if (league.user?.quiz.style === 'mind' && rand() < 0.5) return { lineup: theirPids, swapped: null, mind: true };
   const r = rivalSwap(theirPids.map(toCard), myPids.map(toCard));
   return { lineup: r.lineup.map((c) => c.pid), swapped: r.swapped };
@@ -1165,6 +1172,7 @@ export function seasonTotals(league, team) {
     sp: ps.reduce((n, p) => n + p.stats.sp, 0),
     fatigue: Math.round(ps.reduce((n, p) => n + p.fatigue, 0) / ps.length),
     power: Math.round((ps.reduce((n, p) => n + p.power, 0) / ps.length) * 10) / 10,
+    ovr: Math.round((ps.reduce((n, p) => n + ovr(p), 0) / ps.length) * 10) / 10,
     rounds: team.rw + team.rl ? Math.round((team.rw / (team.rw + team.rl)) * 100) : 0,
   };
 }

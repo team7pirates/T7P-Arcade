@@ -46,9 +46,11 @@ import * as CAL from './dynasty-calendar.js';
 import * as CALU from './dynasty-calendar-ui.js';
 import * as CD from './cards-drop.js';
 import * as CV from '../core/card-view.js';
+import { ovr } from '../core/overall.js';
 
 const help = howToPlay('dynasty', 'Dynasty', [
   'You are the new head coach of an Anime Fighting League team. Pick any team that missed last season\'s playoffs.',
+  'Overall (OVR) is the big number on every card: Power plus what Aura and Clutch are worth in a fight (Chaos barely counts; it only makes hits swing). Power is still the stat you train, and still what sets health and attack.',
   'Every week you can also Train this week: a random stat (Power, Aura or Clutch) goes up +1 for 3 random healthy cards. Above 90, +1 Power costs 2 skill points.',
   'Every week, open the Game Plan. You can see the other team\'s lineup: set your five in order so your roles beat theirs.',
   'A card\'s second role adds a small perk: Striker +1.5% damage, Tank 1.5% less damage taken, Speedster dodges 2% of hits, Mystic specials hit 10% harder, Tactician +3% damage in a bad matchup.',
@@ -307,21 +309,21 @@ export async function render() {
             h('p', { class: 'caption muted' }, tr ? `${L.pendingCoach.name} is done fighting. ${tr.first != null ? `${team(tr.first).name}, your last team, called first. ` : ''}${big ? `Your legacy opens every door: all ${jobs.length} teams will take your call.` : `The other playoff teams aren't hiring. These ${jobs.length} are.`}` : big ? `Your legacy opens every door: all ${jobs.length} teams will take your call.` : `The four playoff teams aren't hiring. These ${jobs.length} are.`))),
         h('div', { class: 'dy-jobs' }, jobs.map((ti) => {
           const t = team(ti); const s = last.standings.find((x) => x.i === ti);
-          const star = players(t).sort((a, b) => b.power - a.power)[0];
+          const star = players(t).sort((a, b) => ovr(b) - ovr(a))[0];
           return h('button', { class: `dy-job${tr && ti === tr.first ? ' is-first' : ''}`, onClick: () => confirmJob(ti) },
             crest(t, 52),
             h('span', { class: 'dy-job-text' },
               tr && ti === tr.first ? h('span', { class: 'caption gold' }, 'FIRST CALL · YOUR OLD TEAM') : null,
               h('span', { class: 'dy-job-name' }, t.name),
               h('span', { class: 'caption muted' }, `${s.w}-${s.l} · ${R.DIVISIONS[t.div]} · ${R.STAGE_LABEL[t.stage]}`),
-              h('span', { class: 'caption' }, `Star: ${star.name} (${star.power})`)));
+              h('span', { class: 'caption' }, `Star: ${star.name} (${ovr(star)} OVR)`)));
         })),
         IDU.settingsPanel(L, null, 'Set these now. You can change them between seasons, in the off-season.')));
   }
 
   function confirmJob(ti) {
     const t = team(ti);
-    const ps = players(t).sort((a, b) => b.power - a.power);
+    const ps = players(t).sort((a, b) => ovr(b) - ovr(a));
     const rv = R.rival(L, ti);
     const s = sheet({
       title: t.name.toUpperCase(),
@@ -331,7 +333,7 @@ export async function render() {
         h('p', { class: 'caption muted' }, `${R.DIVISIONS[t.div]} Division · ${t.arena} · Payroll ${R.payroll(L, t)} of ${R.capOf(t)}`),
         t.coachName ? h('p', { class: 'caption muted' }, `Coach ${t.coachName}: ${CT.typeOf(t).icon} ${CT.label(t)}`) : null,
         h('p', { class: 'body-text' }, `The front office expects: ${R.EXPECT_LABEL[t.stage]}.${rv ? ` Rivalry: ${rv.trophy} vs ${team(rv.team).name}.` : ''}`),
-        h('ul', { class: 'dy-mini-roster' }, ps.map((p) => h('li', {}, pAvatar(p), h('span', {}, p.name), h('span', { class: `caption ${ROLE_CLASS(p.role)}` }, p.role), h('span', { class: 'dy-num' }, String(p.power))))),
+        h('ul', { class: 'dy-mini-roster' }, ps.map((p) => h('li', {}, pAvatar(p), h('span', {}, p.name), h('span', { class: `caption ${ROLE_CLASS(p.role)}` }, p.role), h('span', { class: 'dy-num' }, String(ovr(p)))))),
         h('div', { class: 'btn-row' },
           h('button', { class: 'btn btn-secondary', onClick: () => s.close() }, 'Keep looking'),
           h('button', { class: 'btn btn-primary', onClick: async () => { s.close(); await takeJob(ti); } }, 'Take the job'))),
@@ -554,11 +556,11 @@ export async function render() {
   }
   function faUpdates() {
     const moves = L.news.filter((n) => ['SIGNED', 'WAIVED', 'TRADE', 'TAGGED', 'RETIRED'].includes(n.kind));
-    const soon = Object.values(L.players).filter((p) => p.team != null && p.contract && p.contract.left <= 1 && !p.retired).sort((a, b) => b.power - a.power).slice(0, 8);
+    const soon = Object.values(L.players).filter((p) => p.team != null && p.contract && p.contract.left <= 1 && !p.retired).sort((a, b) => ovr(b) - ovr(a)).slice(0, 8);
     return h('div', {},
       moves.length ? newsList(moves, '') : null,
       h('p', { class: 'label-spaced dy-pad' }, 'BEST UPCOMING FREE AGENTS'),
-      h('ul', { class: 'dy-list' }, soon.map((p) => pLine(p, h('span', { class: 'dy-num' }, String(p.power)), `${team(p.team).abbr} · ${p.role} · asks about ${O.asking(p)}${p.team === L.user.team ? ' · YOURS' : ''}`))));
+      h('ul', { class: 'dy-list' }, soon.map((p) => pLine(p, h('span', { class: 'dy-num' }, String(ovr(p))), `${team(p.team).abbr} · ${p.role} · asks about ${O.asking(p)}${p.team === L.user.team ? ' · YOURS' : ''}`))));
   }
   function draftRoom(view) {
     let list = O.draftBoard(L);
@@ -683,7 +685,7 @@ export async function render() {
     return el;
   }
   const panel = (title, ...kids) => h('section', { class: 'dy-wk-panel' }, h('h3', { class: 'dy-wk-h' }, title), ...kids);
-  const pRow = (p, right, sub) => h('li', { class: 'dy-wk-row' }, pAvatar(p), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, p.name.toUpperCase(), h('span', { class: 'dy-wk-ovr' }, ` ${p.power}`)), h('span', { class: 'caption muted' }, sub)), right);
+  const pRow = (p, right, sub) => h('li', { class: 'dy-wk-row' }, pAvatar(p), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, p.name.toUpperCase(), h('span', { class: 'dy-wk-ovr' }, ` ${ovr(p)}`)), h('span', { class: 'caption muted' }, sub)), right);
   const statBoxes = (pairs) => h('div', { class: 'dy-wk-stats' }, pairs.map(([v, k]) => h('div', {}, h('p', { class: 'dy-wk-stat' }, String(v)), h('p', { class: 'caption muted' }, k))));
 
   function roundTable(g, note) {
@@ -761,7 +763,7 @@ export async function render() {
       const side = (p, ti) => h('div', { class: 'dy-wk-vsp' }, p ? pAvatar(p, 'md') : crest(team(ti), 56),
         h('p', { class: 'heading' }, p ? p.name.toUpperCase() : `${team(ti).abbr} UNIT`),
         h('p', { class: 'caption muted' }, p ? `${p.role.toUpperCase()} · ${team(ti).abbr}` : team(ti).name),
-        h('p', { class: 'dy-wk-stat' }, p ? String(R.effPower(L, p)) : '–'),
+        h('p', { class: 'dy-wk-stat', title: 'Overall' }, p ? String(ovr(p, R.effPower(L, p))) : '–'),
         h('p', { class: 'caption muted' }, p ? `${kfmt(p.stats.dmg)} dmg · ${p.stats.ko} KOs` : ''));
       return h('div', { class: `dy-wk-vs${m.mine ? ' is-mine' : ''}` },
         h('p', { class: 'dy-wk-vs-head' }, h('span', { class: 'gold' }, m.mine ? 'YOUR ACE VS THEIRS' : 'ACE VS ACE'), h('span', { class: 'caption muted' }, `${team(m.away).name.toUpperCase()} AT ${team(m.home).name.toUpperCase()}`)),
@@ -830,7 +832,7 @@ export async function render() {
   // ---------- Roster ----------
   function drawRoster() {
     const t = me();
-    const ps = players(t).sort((a, b) => b.power - a.power);
+    const ps = players(t).sort((a, b) => ovr(b) - ovr(a));
     const pay = R.payroll(L, t);
     shell(h('div', { class: 'dy-content' },
       h('div', { class: 'dy-cap dy-panel' },
@@ -849,8 +851,8 @@ export async function render() {
             h('span', { class: `caption ${ROLE_CLASS(p.role)}` }, `${p.role}${p.second ? ` / ${p.second}` : ''} · ${DEV_LABEL[p.dev]}`),
             h('span', { class: 'caption muted' }, `${p.contract.total} over ${p.contract.years} · cap hit ${R.capHit(p)} · ${p.contract.left} season${p.contract.left > 1 ? 's' : ''} left`)),
           h('span', { class: 'dy-rstats' },
-            h('span', { class: 'dy-num dy-big' }, String(eff)),
-            eff !== p.power ? h('span', { class: 'caption muted' }, `base ${p.power}`) : null,
+            h('span', { class: 'dy-num dy-big', title: 'Overall' }, String(ovr(p, eff))),
+            h('span', { class: 'caption muted' }, eff !== p.power ? `PWR ${eff} (base ${p.power})` : `PWR ${p.power}`),
             usable(p) ? h('span', { class: 'dy-sp-badge' }, `+${usable(p)} SP`) : locked(p) ? h('span', { class: 'dy-sp-badge is-locked', title: R.maxOf(p) > p.power ? 'Above 90, +1 Power costs 2 points' : 'At max: needs an upgrade' }, `🔒 ${locked(p)} SP`) : null,
             fatigueBar(p),
             p.injury > 0 ? h('span', { class: 'dy-inj' }, `OUT ${p.injury} WK`) : null,
@@ -944,7 +946,8 @@ export async function render() {
         h('div', { class: 'dy-psheet-top' }, pAvatar(p, 'card'),
           h('dl', { class: 'dy-bio' }, [
             ['Team', p.team != null ? team(p.team).name : 'Free agent'], ['Role', `${p.role}${p.second ? ` / ${p.second}` : ''}`], ['Series', p.series],
-            ['Power', `${R.effPower(L, p)} (base ${p.power})`], own ? ['Max', `${R.maxOf(p)}${R.maxOf(p) >= 99 ? ' (the cap)' : ' · a Star or Superstar upgrade can raise it'}`] : null,
+            ['Overall', `${ovr(p, R.effPower(L, p))}${R.effPower(L, p) !== p.power ? ` (base ${ovr(p)})` : ''}`],
+            ['Power', `${R.effPower(L, p)} (base ${p.power})`], ['Chaos', String(p.chaos)], own ? ['Max', `${R.maxOf(p)}${R.maxOf(p) >= 99 ? ' (the cap)' : ' · a Star or Superstar upgrade can raise it'}`] : null,
             own && p.sp ? ['Skill points', `${p.sp}${locked(p) ? ` (${locked(p)} waiting for an upgrade to raise the max)` : ''}`] : null,
             ['Dev trait', DEV_LABEL[p.dev]], ['Career', `Season ${p.career}`],
             p.revealed && (p.gen || p.bust) ? ['Scouting', p.gen ? 'Generational Talent' : 'Bust'] : p.draftPick && p.scout >= 2 ? ['Draft scouting', `${O.TAG_ICON[O.scoutTag(p)]} ${O.scoutTag(p)}`] : null,
@@ -1012,7 +1015,7 @@ export async function render() {
           h('span', { class: 'dy-list-text' }, h('span', {}, `${x.name} · ${x.w}-${x.l}`), h('span', { class: 'caption muted' }, `${R.STAGE_LABEL[x.stage]}${x.roster.some((pid) => L.players[pid].role === p.role) ? '' : ` · no ${p.role}: he's their guy`}`)),
           lenBtns(p.pid, x.i)))) : h('p', { class: 'body-text' }, 'Nobody has a loan slot and a starting spot for him right now.')) });
     };
-    const avail = open && inn.length < LN.MAX_IN ? L.teams.filter((x) => x.i !== t.i).flatMap((x) => LN.loanable(L, x)).filter((p) => LN.wouldStart(L, t, p)).sort((a, b) => b.power - a.power).slice(0, 8) : [];
+    const avail = open && inn.length < LN.MAX_IN ? L.teams.filter((x) => x.i !== t.i).flatMap((x) => LN.loanable(L, x)).filter((p) => LN.wouldStart(L, t, p)).sort((a, b) => ovr(b) - ovr(a)).slice(0, 8) : [];
     const mine = open ? LN.loanable(L, t) : [];
     return h('section', { class: 'dy-panel dy-loans' }, h('h2', { class: 'dy-h' }, '🔁 LOANS'),
       h('p', { class: 'caption muted' }, `Young cards (first ${LN.YOUNG} seasons) who aren't starting can go out on loan for ${LN.HALF} weeks or the rest of the season. The team that loans him out keeps paying him; the team that takes him must start him. One loan in per team. ${open ? `Window open through Week ${R.TRADE_DEADLINE}.` : LN.windowWhy(L)}`),
@@ -1026,7 +1029,7 @@ export async function render() {
         h('span', { class: 'dy-list-text' }, h('span', {}, `${p.name} (from ${team(p.loan.from).abbr})`), h('span', { class: `caption ${p.loan.strikes ? 'loss' : 'muted'}` }, `${span(p.loan)} · you promised to start him${p.loan.strikes ? ` · benched ${p.loan.strikes}/${LN.STRIKES}: once more and he goes home` : ''}`)))))] : null,
       mine.length ? [h('p', { class: 'label-spaced' }, 'LOAN OUT'), h('ul', { class: 'dy-list' }, mine.map((p) => pLine(p, h('button', { class: 'btn btn-secondary btn-sm', onClick: () => findTeam(p) }, 'Find a team'), `${p.role} · Power ${p.power} · season ${p.career} · not in your five`)))] : null,
       avail.length ? [h('p', { class: 'label-spaced' }, 'AVAILABLE FOR LOAN'), h('ul', { class: 'dy-list' }, avail.map((p) => h('li', {}, pAvatar(p),
-        h('span', { class: 'dy-list-text' }, h('span', {}, `${p.name} · ${team(p.team).abbr}`), h('span', { class: 'caption muted' }, `${p.role} · Power ${p.power} · season ${p.career} · they keep paying him`)),
+        h('span', { class: 'dy-list-text' }, h('span', {}, `${p.name} · ${team(p.team).abbr}`), h('span', { class: 'caption muted' }, `${p.role} · OVR ${ovr(p)} · season ${p.career} · they keep paying him`)),
         lenBtns(p.pid, t.i))))] : null);
   }
   function drawOffice() {
@@ -1086,14 +1089,14 @@ export async function render() {
       h('label', { class: 'dy-field' }, h('span', { class: 'label-spaced' }, 'OR SHOP'),
         h('select', { class: 'dy-select', onChange: (e) => { finder.shop = e.target.value ? Number(e.target.value) : null; finder.need = null; if (finder.shop != null) run(); else { finder.deals = null; drawOffice(); } } },
           h('option', { value: '' }, 'Pick one of your cards…'),
-          players(t).filter((p) => p.injury <= 0 && !p.loan).sort((a, b) => b.power - a.power).map((p) => h('option', { value: String(p.pid), selected: finder.shop === p.pid }, `${p.name} · ${p.role} · ${p.power}`)))),
+          players(t).filter((p) => p.injury <= 0 && !p.loan).sort((a, b) => ovr(b) - ovr(a)).map((p) => h('option', { value: String(p.pid), selected: finder.shop === p.pid }, `${p.name} · ${p.role} · ${ovr(p)} OVR`)))),
       deals == null ? null : !deals.length
         ? h('p', { class: 'caption gold' }, finder.need ? `Nobody would give you a better ${finder.need} for one of your cards right now. Try adding a draft pick in the builder.` : 'No team would take that card for one of theirs right now.')
         : h('ul', { class: 'dy-list' }, deals.map((d) => h('li', {},
           crest(team(d.ti), 32),
           h('span', { class: 'dy-list-text' },
-            h('span', {}, `Get ${nm(d.get[0]).name} (${nm(d.get[0]).role} · ${nm(d.get[0]).power})`),
-            h('span', { class: 'caption muted' }, `from ${team(d.ti).name} for ${nm(d.give[0]).name} (${nm(d.give[0]).role} · ${nm(d.give[0]).power}) · ${d.score} interest`)),
+            h('span', {}, `Get ${nm(d.get[0]).name} (${nm(d.get[0]).role} · ${ovr(nm(d.get[0]))} OVR)`),
+            h('span', { class: 'caption muted' }, `from ${team(d.ti).name} for ${nm(d.give[0]).name} (${nm(d.give[0]).role} · ${ovr(nm(d.give[0]))} OVR) · ${d.score} interest`)),
           h('button', { class: 'btn btn-secondary btn-sm', onClick: () => { trade.ti = d.ti; trade.give = d.give.slice(); trade.get = d.get.slice(); trade.givePicks = []; trade.getPicks = []; drawOffice(); setTimeout(() => document.querySelector('.dy-trade')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }), 50); } }, 'Load')))));
   }
 
@@ -1123,11 +1126,11 @@ export async function render() {
             h('span', { class: 'caption muted' }, O.isSlot(x) ? 'Draft day · first-round pick' : `Projected No. ${O.projectedSlot(L, x)} · first round`))))));
     };
     const pick = (list, pid) => { const i = list.indexOf(pid); if (i >= 0) list.splice(i, 1); else if (list.length < 2) list.push(pid); else toast('Up to 2 cards each way.'); drawOffice(); };
-    const col = (tm, list) => h('ul', { class: 'dy-list dy-pickable' }, players(tm).sort((a, b) => b.power - a.power).map((p) => h('li', {},
+    const col = (tm, list) => h('ul', { class: 'dy-list dy-pickable' }, players(tm).sort((a, b) => ovr(b) - ovr(a)).map((p) => h('li', {},
       h('label', { class: `dy-check${list.includes(p.pid) ? ' is-on' : ''}` },
         h('input', { type: 'checkbox', checked: list.includes(p.pid), onChange: () => pick(list, p.pid) }),
         pAvatar(p),
-        h('span', { class: 'dy-list-text' }, h('span', {}, p.name), h('span', { class: 'caption muted' }, `${p.role} · ${p.power} · pot ${tm.i === t.i ? p.potential : '?'} · ${R.capHit(p)}`))))));
+        h('span', { class: 'dy-list-text' }, h('span', {}, p.name), h('span', { class: 'caption muted' }, `${p.role} · ${ovr(p)} OVR · pot ${tm.i === t.i ? ovr(p, p.potential) : '?'} · ${R.capHit(p)}`))))));
     return h('section', { class: 'dy-panel' },
       h('h2', { class: 'dy-h' }, L.phase === 'offseason' ? 'TRADES · OPEN UNTIL DRAFT DAY' : `TRADES · OPEN THROUGH WEEK ${R.TRADE_DEADLINE}`),
       h('p', { class: 'caption muted' }, 'Rebuilds want youth, potential and cap space. Contenders want Power now. Teams a few pieces away pay for the role they are missing.'),
@@ -1173,10 +1176,10 @@ export async function render() {
       h('p', { class: 'dy-wire-count' }, h('b', {}, `${t.roster.length} / ${R.ROSTER_SIZE}`), ` cards · ${open ? `${open} open spot${open > 1 ? 's' : ''}` : 'roster full'}${hurt ? ` · ${hurt} injured` : ''}`),
       h('p', { class: 'caption muted' }, `Release a card to open a spot: this season's cap hit stays as dead money, and AI teams can claim him off waivers. Sign free agents for the rest of the season: Power ${O.EMERGENCY_MAX_POWER} and under cost the minimum (${O.MIN_SALARY}), better ones cost 60% of their ask. Open until after Week ${W.DEADLINE}. Keep at least ${W.MIN_ROSTER} cards.`),
       h('h3', { class: 'dy-h dy-sub' }, 'YOUR ROSTER'),
-      h('ul', { class: 'dy-list' }, players(t).sort((a, b) => a.power - b.power).map((q) => {
+      h('ul', { class: 'dy-list' }, players(t).sort((a, b) => ovr(a) - ovr(b)).map((q) => {
         const c = W.canRelease(L, q.pid);
         return pLine(q, h('button', { class: 'btn btn-secondary btn-sm', disabled: !c.ok, title: c.ok ? '' : c.why, onClick: () => releaseSheet(q) }, 'Release'),
-          `${q.role} · Power ${q.power} · cap hit ${R.capHit(q)}${q.injury ? ` · OUT ${q.injury} WK` : ''}`);
+          `${q.role} · OVR ${ovr(q)} · cap hit ${R.capHit(q)}${q.injury ? ` · OUT ${q.injury} WK` : ''}`);
       })),
       h('h3', { class: 'dy-h dy-sub' }, 'FREE AGENTS'),
       h('div', { class: 'dy-chips' }, chip(null, 'All roles'), R.ROLES.map((r) => chip(r, r))),
@@ -1190,7 +1193,7 @@ export async function render() {
             L.pending = null; await save(); toast(`${p.name} signed for ${r.per}.`); drawOffice();
           } }, `Sign · ${price}`)
           : h('button', { class: 'btn btn-secondary btn-sm', onClick: () => pickupSheet(p) }, `Swap · ${price}`);
-        return pLine(p, btn, `${p.role} · Power ${p.power} · ${p.series}${p.injury ? ` · OUT ${p.injury} WK` : ''}${c.ok || !open ? '' : ` · ${c.why}`}`);
+        return pLine(p, btn, `${p.role} · OVR ${ovr(p)} · ${p.series}${p.injury ? ` · OUT ${p.injury} WK` : ''}${c.ok || !open ? '' : ` · ${c.why}`}`);
       })) : h('p', { class: 'caption muted' }, 'No free agents at that role.'));
   }
 
@@ -1209,13 +1212,13 @@ export async function render() {
     const s = sheet({
       title: `SIGN ${p.name.toUpperCase()}`,
       content: h('div', {},
-        h('p', { class: 'body-text' }, `${p.role} · Power ${p.power} · ${p.series} · ${W.priceOf(p)} for the rest of the season. Your roster is full: who do you cut? Their cap hit stays as dead money.`),
-        h('ul', { class: 'dy-list' }, players(t).sort((a, b) => a.power - b.power).map((q) => pLine(q,
+        h('p', { class: 'body-text' }, `${p.role} · OVR ${ovr(p)} · ${p.series} · ${W.priceOf(p)} for the rest of the season. Your roster is full: who do you cut? Their cap hit stays as dead money.`),
+        h('ul', { class: 'dy-list' }, players(t).sort((a, b) => ovr(a) - ovr(b)).map((q) => pLine(q,
           h('button', { class: 'btn btn-secondary btn-sm', onClick: async () => {
             const r = O.emergencyPickup(L, p.pid, q.pid);
             if (!r.ok) { toast(r.why); return; }
             L.pending = null; s.close(); await save(); toast(`${p.name} signed for ${r.per}. ${q.name} released.`); drawOffice();
-          } }, 'Cut'), `${q.role} · ${q.power} · cap hit ${R.capHit(q)}${q.injury ? ` · OUT ${q.injury} WK` : ''}`)))),
+          } }, 'Cut'), `${q.role} · OVR ${ovr(q)} · cap hit ${R.capHit(q)}${q.injury ? ` · OUT ${q.injury} WK` : ''}`)))),
     });
   }
 
@@ -1554,15 +1557,15 @@ export async function render() {
   function offRetire() {
     const o = L.off; const t = me();
     const mine = o.retired.filter((r) => r.team === t.i);
-    const notable = o.retired.filter((r) => r.team !== t.i).sort((a, b) => b.power - a.power).slice(0, 8);
+    const notable = o.retired.filter((r) => r.team !== t.i).sort((a, b) => (b.ovr ?? b.power) - (a.ovr ?? a.power)).slice(0, 8);
     const face = (r) => pAvatar(L.players[r.pid]);
     const row = (r) => h('li', {}, face(r), h('span', { class: 'dy-list-text' }, h('span', {}, r.name),
-      h('span', { class: 'caption muted' }, `${r.team != null ? team(r.team).name : 'Free agent'} · ${r.seasons} seasons${r.iron ? ' · Iron Man' : ''} · ${r.series}`)), h('span', { class: 'dy-num' }, String(r.power)));
+      h('span', { class: 'caption muted' }, `${r.team != null ? team(r.team).name : 'Free agent'} · ${r.seasons} seasons${r.iron ? ' · Iron Man' : ''} · ${r.series}`)), h('span', { class: 'dy-num' }, String(r.ovr ?? r.power)));
     offFrame('RETIREMENTS', h('div', { class: 'dy-off-body' },
       h('p', { class: 'body-text' }, `${o.retired.length} cards retired. Retired means retired: they don't come back. Their headshots return in next year's class under new names.`),
       o.inducted.length ? h('section', { class: 'dy-panel dy-pantheon' }, h('h2', { class: 'dy-h gold' }, 'THE GENERATIONAL PANTHEON'),
-        h('p', { class: 'caption muted' }, 'Retired at 95+ Power.'),
-        h('ul', { class: 'dy-list' }, o.inducted.map((pid) => { const p = L.players[pid]; return h('li', {}, pAvatar(p, 'md'), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, p.name), h('span', { class: 'caption muted' }, `${p.series} · ${p.career} seasons`)), h('span', { class: 'dy-num gold' }, String(p.power))); }))) : null,
+        h('p', { class: 'caption muted' }, 'Retired at 95+ Overall.'),
+        h('ul', { class: 'dy-list' }, o.inducted.map((pid) => { const p = L.players[pid]; return h('li', {}, pAvatar(p, 'md'), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, p.name), h('span', { class: 'caption muted' }, `${p.series} · ${p.career} seasons`)), h('span', { class: 'dy-num gold' }, String(ovr(p)))); }))) : null,
       h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, `YOUR TEAM${mine.length ? '' : ': NOBODY RETIRED'}`), mine.length ? h('ul', { class: 'dy-list' }, mine.map(row)) : null),
       ringPanel(),
       notable.length ? h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'AROUND THE LEAGUE'), h('ul', { class: 'dy-list' }, notable.map(row))) : null,
@@ -1659,7 +1662,7 @@ export async function render() {
   const yearsPick = {};
   function offResign() {
     const t = me();
-    const exp = O.expiring(L, t).sort((a, b) => b.power - a.power);
+    const exp = O.expiring(L, t).sort((a, b) => ovr(b) - ovr(a));
     const signedNow = players(t).filter((p) => p.contract && p.contract.years === p.contract.left && p.contract.left > 0 && (p.resignedSeason === L.season || p.tagged === L.season));
     const body = h('div', { class: 'dy-off-body' },
       capPanel(t),
@@ -1669,7 +1672,7 @@ export async function render() {
         const yrs = yearsPick[p.pid] || want;
         return h('li', { class: 'dy-resign-row' }, pAvatar(p, 'md'),
           h('span', { class: 'dy-list-text' }, h('span', { class: 'dy-rname' }, p.name),
-            h('span', { class: 'caption muted' }, `${p.role} · Power ${p.power} · season ${p.career} · Hype ${Math.round(p.hype)}${p.lowKey ? ' · low-key' : ''}`),
+            h('span', { class: 'caption muted' }, `${p.role} · OVR ${ovr(p)} · season ${p.career} · Hype ${Math.round(p.hype)}${p.lowKey ? ' · low-key' : ''}`),
             h('span', { class: 'caption' }, `Asks ${ask} a season · wants ${want} season${want > 1 ? 's' : ''}`),
             p.tampered?.season === L.season ? h('span', { class: 'caption loss' }, `The ${team(p.tampered.team).name} got in their ear: asking 15% more.`) : null,
             (() => { const space = Math.round((R.capOf(t) - R.payroll(L, t) - ask) * 10) / 10; const sm = R.isSupermax(ask); return h('span', { class: `caption dy-resign-preview ${space < 0 ? 'loss' : 'win'}` }, `${yrs} season${yrs > 1 ? 's' : ''}: ${ask} a season, ${Math.round(ask * yrs * 10) / 10} total · cap space after: ${space}${space < 0 ? ' (over the hard cap)' : ''}${sm ? ` · SUPERMAX (${R.supermaxCount(L, t)}/${R.SUPERMAX_LIMIT} used)` : ''}`); })()),
@@ -1700,7 +1703,7 @@ export async function render() {
       h('ul', { class: 'dy-list' }, list.map((p) => {
         const sw = T.swayedBy(L, p, L.user.team);
         return h('li', {}, pAvatar(p),
-          h('span', { class: 'dy-list-text' }, h('span', {}, p.name), h('span', { class: 'caption muted' }, `${team(p.team).abbr} · ${p.role} · Power ${p.power} · asks ${O.askFor(L, p, me())}`)),
+          h('span', { class: 'dy-list-text' }, h('span', {}, p.name), h('span', { class: 'caption muted' }, `${team(p.team).abbr} · ${p.role} · OVR ${ovr(p)} · asks ${O.askFor(L, p, me())}`)),
           sw ? h('span', { class: 'caption win' }, 'Swayed ✓')
             : h('button', { class: 'btn btn-secondary btn-sm', disabled: !left, onClick: async () => { T.start(L, p.pid); await save(); phone.openThread(T.keyOf(p)); } }, 'Text'));
       })));
@@ -1727,7 +1730,7 @@ export async function render() {
             offUpgrade();
           } }, `→ ${DEV_LABEL[p.dev + 1]} · +${c.extra}`)
           : h('span', { class: 'caption muted dy-why' }, p.upgraded === L.season ? `Upgraded${p.gen ? ' · Generational' : p.bust ? ' · Bust' : ''}` : chk.why),
-        `${p.role} · ${DEV_LABEL[p.dev]} · season ${p.career} · Power ${p.power}`);
+        `${p.role} · ${DEV_LABEL[p.dev]} · season ${p.career} · OVR ${ovr(p)}`);
       }))),
     nextBtn('On to the draft'));
   }
@@ -1774,7 +1777,7 @@ export async function render() {
       const it = O.interest(L, p, t, st);
       const parts = [['Money', it.parts.money, 40], ['Winning', it.parts.winning, p.lowKey ? 26 : 18], ['Playing time', it.parts.time, p.lowKey ? 24 : 14], ['Teammates from their world', it.parts.friends, 8], ['Your coaching style', it.parts.style, 6], ['Spotlight (Hype + Aura)', it.parts.spotlight, p.lowKey ? 0 : 9], ['Your legacy', it.parts.legacy || 0, it.parts.legacy ? 8 : 0], ['Your playing days', it.parts.star || 0, it.parts.star || 0]].filter((x) => x[2]);
       fill(body,
-        h('div', { class: 'dy-offer-top' }, pAvatar(p, 'md'), h('div', {}, h('p', { class: 'heading' }, p.name), h('p', { class: 'caption muted' }, `${p.role} · Power ${p.power} · ${p.series} · season ${p.career}${p.lowKey ? ' · low-key' : ''}`),
+        h('div', { class: 'dy-offer-top' }, pAvatar(p, 'md'), h('div', {}, h('p', { class: 'heading' }, p.name), h('p', { class: 'caption muted' }, `${p.role} · OVR ${ovr(p)} · ${p.series} · season ${p.career}${p.lowKey ? ' · low-key' : ''}`),
           h('p', { class: 'caption' }, `Asks about ${Math.round(ask * 10) / 10} a season for ${O.wantYears(p)} season${O.wantYears(p) > 1 ? 's' : ''}`))),
         // v0.36.0: the slider no longer redraws the sheet while you drag it
         // (that stopped the drag after one step). It updates when you let go.
@@ -1805,15 +1808,15 @@ export async function render() {
     const t = me(); const fa = L.off.fa;
     const spots = O.openSpots(L, t);
     const offers = Object.entries(fa.offers).map(([pid, o]) => ({ p: L.players[pid], o }));
-    let pool = O.faPool(L).sort((a, b) => b.power - a.power);
+    let pool = O.faPool(L).sort((a, b) => ovr(b) - ovr(a));
     if (faFilter.role) pool = pool.filter((p) => p.role === faFilter.role);
     if (faFilter.year) pool = pool.filter((p) => yearKey(p) === faFilter.year);
-    if (faFilter.sort === 'young') pool.sort((a, b) => a.career - b.career || b.power - a.power);
-    else if (faFilter.sort === 'old') pool.sort((a, b) => b.career - a.career || b.power - a.power);
+    if (faFilter.sort === 'young') pool.sort((a, b) => a.career - b.career || ovr(b) - ovr(a));
+    else if (faFilter.sort === 'old') pool.sort((a, b) => b.career - a.career || ovr(b) - ovr(a));
     pool = pool.slice(0, 40);
     const last = fa.results[fa.results.length - 1];
     const results = last ? h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, `ROUND ${last.round} RESULTS`),
-      h('ul', { class: 'dy-list' }, last.signed.filter((x) => x.user || L.players[x.pid].power >= 85).slice(0, 12).map((x) => {
+      h('ul', { class: 'dy-list' }, last.signed.filter((x) => x.user || ovr(L.players[x.pid]) >= 85).slice(0, 12).map((x) => {
         const p = L.players[x.pid];
         const txt = x.missed ? `Didn't sign. Interest ${x.score}, needed ${x.bar}.` : x.user && x.team === t.i ? `Signed with you: ${x.per} × ${x.years}` : `Signed with ${team(x.team).name}${x.beat != null ? ` (you were at ${x.beat})` : ''}`;
         return h('li', {}, x.team != null ? crest(team(x.team), 24) : h('span', { class: 'dy-num loss' }, '✕'), pAvatar(p), h('span', { class: 'dy-list-text' }, h('span', {}, p.name), h('span', { class: `caption ${x.user && x.team === t.i ? 'win' : x.user ? 'loss' : 'muted'}` }, txt)));
@@ -1831,13 +1834,13 @@ export async function render() {
         } }, offers.length ? `Run round ${fa.round}` : `Skip round ${fa.round}`)),
       results,
       tooMany ? h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h loss' }, `CUT ${t.roster.length - R.ROSTER_SIZE} TO MAKE 10`),
-        h('ul', { class: 'dy-list' }, players(t).sort((a, b) => a.power - b.power).map((p) => pLine(p, h('button', { class: 'btn btn-secondary btn-sm', onClick: async () => { O.release(L, p.pid); await save(); offFA(); } }, 'Cut'), `${p.role} · ${p.power} · cap hit ${R.capHit(p)} becomes dead money`)))) : null,
+        h('ul', { class: 'dy-list' }, players(t).sort((a, b) => ovr(a) - ovr(b)).map((p) => pLine(p, h('button', { class: 'btn btn-secondary btn-sm', onClick: async () => { O.release(L, p.pid); await save(); offFA(); } }, 'Cut'), `${p.role} · ${ovr(p)} · cap hit ${R.capHit(p)} becomes dead money`)))) : null,
       fa.done && spots > 0 ? h('button', { class: 'btn btn-primary btn-wide', onClick: async () => { const got = O.fillWithMinimum(L); await save(); toast(`Signed ${got.length} on bargain deals.`); offFA(); } }, `Fill ${spots} spot${spots > 1 ? 's' : ''} with bargain deals`) : null,
       fa.done ? null : h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'FREE AGENTS'), boardChipsFA(),
         h('ul', { class: 'dy-list' }, pool.map((p) => pLine(p, fa.offers[p.pid] ? h('span', { class: 'caption gold' }, 'OFFERED')
           : O.interest(L, p, t, { per: O.asking(p), years: O.wantYears(p) }).blocked ? h('span', { class: 'caption muted dy-why' }, `You have ${R.MAX_PER_SERIES} from this world`)
           : h('button', { class: 'btn btn-secondary btn-sm', disabled: O.faSpots(L, t) - offers.length <= 0, onClick: () => offerSheet(p) }, 'Offer'),
-        `${yearLabel(p)} ${p.role} · Power ${p.power} · asks ${O.asking(p)} · ${p.series}${p.formerTeam != null ? ` · ex-${team(p.formerTeam).abbr}` : ''}`)))));
+        `${yearLabel(p)} ${p.role} · OVR ${ovr(p)} · asks ${O.asking(p)} · ${p.series}${p.formerTeam != null ? ` · ex-${team(p.formerTeam).abbr}` : ''}`)))));
     offFrame('FREE AGENCY', body, fa.done && t.roster.length === R.ROSTER_SIZE ? nextBtn('On to the new season') : null);
   }
   // v0.20.0: filter by career year as well as role ("Rookie Speedster").
@@ -1848,7 +1851,7 @@ export async function render() {
     return h('div', { class: 'dy-fa-filters' },
       h('div', { class: 'dy-chips', 'aria-label': 'Role' }, [null, ...R.ROLES].map((r) => chip(faFilter.role === r, r || 'All roles', () => { faFilter.role = r; }))),
       h('div', { class: 'dy-chips', 'aria-label': 'Career year' }, [[null, 'All years'], ['rookie', 'Rookie'], ['2', 'Year 2'], ['3', 'Year 3'], ['4', 'Year 4'], ['5', 'Year 5+']].map(([k, l]) => chip(faFilter.year === k, l, () => { faFilter.year = k; }))),
-      h('div', { class: 'dy-chips', 'aria-label': 'Sort' }, [['power', 'Best Power'], ['young', 'Youngest'], ['old', 'Most experienced']].map(([k, l]) => chip((faFilter.sort || 'power') === k, l, () => { faFilter.sort = k; }))),
+      h('div', { class: 'dy-chips', 'aria-label': 'Sort' }, [['power', 'Best Overall'], ['young', 'Youngest'], ['old', 'Most experienced']].map(([k, l]) => chip((faFilter.sort || 'power') === k, l, () => { faFilter.sort = k; }))),
       h('p', { class: 'caption muted' }, [faFilter.year ? (faFilter.year === 'rookie' ? 'Rookie' : `Year ${faFilter.year}${faFilter.year === '5' ? '+' : ''}`) : null, faFilter.role].filter(Boolean).join(' ') || 'Everyone'));
   }
 
@@ -1880,13 +1883,13 @@ export async function render() {
   }
   function offReady() {
     const t = me();
-    const ps = players(t).sort((a, b) => b.power - a.power);
+    const ps = players(t).sort((a, b) => ovr(b) - ovr(a));
     const newbies = ps.filter((p) => p.draftSeason === L.season || (p.contract && p.contract.left === p.contract.years && !p.resignedSeason && p.tagged !== L.season));
     offFrame('NEW SEASON', h('div', { class: 'dy-off-body' },
       summerPanel(),
       capPanel(t),
       h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, `${t.name.toUpperCase()} FOR SEASON ${L.season + 1}`),
-        h('ul', { class: 'dy-list' }, ps.map((p) => pLine(p, h('span', { class: 'dy-num' }, String(p.power)), `${p.role} · ${DEV_LABEL[p.dev]} · cap hit ${R.capHit(p)}${newbies.includes(p) ? ' · NEW' : ''}`)))),
+        h('ul', { class: 'dy-list' }, ps.map((p) => pLine(p, h('span', { class: 'dy-num' }, String(ovr(p))), `${p.role} · ${DEV_LABEL[p.dev]} · cap hit ${R.capHit(p)}${newbies.includes(p) ? ' · NEW' : ''}`)))),
       R.payroll(L, t) > R.capOf(t) ? h('p', { class: 'body-text loss' }, `You are ${Math.round((R.payroll(L, t) - R.capOf(t)) * 10) / 10} over the cap. Finish the season over and that much comes off next season's cap. Two seasons running costs your draft pick.`) : null,
       h('p', { class: 'body-text' }, `Job security: ${L.user.security}.`)),
     h('button', { class: 'btn btn-primary btn-wide', onClick: async () => {
@@ -2105,10 +2108,10 @@ export async function render() {
         h('p', { class: 'caption muted' }, 'Seasons held at the final whistle'),
         h('p', { class: `caption ${r.holder != null ? 'gold' : 'muted'}` }, r.holder != null ? `Now: ${team(r.holder).name}` : 'Not played yet'))));
     } else if (museum.view === 'pantheon') {
-      const pan = (L.pantheon || []).slice().sort((a, b) => b.season - a.season || b.power - a.power);
+      const pan = (L.pantheon || []).slice().sort((a, b) => b.season - a.season || (b.ovr ?? b.power) - (a.ovr ?? a.power));
       body = pan.length ? h('ul', { class: 'dy-pantheon-grid' }, pan.map((x) => h('li', {}, h('div', { class: 'osm-potm-pic' }, pAvatar(x, 'card')),
-        h('p', { class: 'heading' }, x.name), h('p', { class: 'caption gold' }, `Power ${x.power}`), h('p', { class: 'caption muted' }, `${x.series} · ${x.seasons} seasons · retired season ${x.season}${x.team != null ? ` · ${team(x.team).abbr}` : ''}`))))
-        : h('p', { class: 'body-text' }, 'Nobody yet. Cards who retire at 95+ Power are enshrined here.');
+        h('p', { class: 'heading' }, x.name), h('p', { class: 'caption gold' }, `OVR ${x.ovr ?? x.power}`), h('p', { class: 'caption muted' }, `${x.series} · ${x.seasons} seasons · retired season ${x.season}${x.team != null ? ` · ${team(x.team).abbr}` : ''}`))))
+        : h('p', { class: 'body-text' }, 'Nobody yet. Cards who retire at 95+ Overall are enshrined here.');
     } else if (museum.view === 'honor') {
       body = ringRoom();
     } else if (museum.view === 'charts') {
@@ -2254,7 +2257,7 @@ export async function render() {
       lg.best.length ? h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'THE BEST YOU COACHED'),
         h('ul', { class: 'dy-list' }, lg.best.map((x) => h('li', {}, archiveFace(x, 'md'), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, x.name), h('span', { class: 'caption muted' }, `${x.role} · ${x.series} · ${x.seasons} season${x.seasons === 1 ? '' : 's'} with you · ${fmt(x.dmg)} dmg · ${x.ko} KOs`)))))) : null,
       lg.pantheon.length ? h('section', { class: 'dy-panel dy-pantheon' }, h('h2', { class: 'dy-h gold' }, 'YOUR PANTHEON MEMBERS'),
-        h('ul', { class: 'dy-list' }, lg.pantheon.map((x) => h('li', {}, archiveFace(x), h('span', { class: 'dy-list-text' }, x.name), h('span', { class: 'dy-num gold' }, String(x.power)))))) : null,
+        h('ul', { class: 'dy-list' }, lg.pantheon.map((x) => h('li', {}, archiveFace(x), h('span', { class: 'dy-list-text' }, x.name), h('span', { class: 'dy-num gold' }, String(x.ovr ?? x.power)))))) : null,
     ];
   }
 
@@ -2330,7 +2333,7 @@ export async function render() {
   function trainSheet() {
     const STAT = { power: 'Power', aura: 'Aura', clutch: 'Clutch' };
     let stat = 'power'; const chosen = new Set();
-    const pool = R.trainPool(L).sort((a, b) => b.power - a.power);
+    const pool = R.trainPool(L).sort((a, b) => ovr(b) - ovr(a));
     const box = h('div', { class: 'dy-trainsheet' });
     const go = async (auto) => {
       const r = auto ? R.trainWeek(L) : R.trainWeek(L, Math.random, { stat, pids: [...chosen] });
@@ -2429,7 +2432,7 @@ export async function render() {
     const oppI = g.home === L.user.team ? g.away : g.home;
     const rand = () => R.nextRand(L);
     const theirs = R.aiOrder(L, team(oppI), rand);
-    const mine = R.aiStarters(L, me()).sort((a, b) => b.power - a.power).map((p) => p.pid);
+    const mine = R.aiStarters(L, me()).sort((a, b) => ovr(b) - ovr(a)).map((p) => p.pid);
     L.pending = { key, opp: oppI, theirs, mine, locked: false, swap: null, final: null };
     return L.pending;
   }
@@ -2478,8 +2481,8 @@ export async function render() {
     const keys = [];
     const lead = theirs[0];
     keys.push(`They're leading with ${lead.name} (${lead.role}). ${beaters(lead.role).join(' and ')} beat ${lead.role}s.`);
-    const ace = theirs.slice().sort((a, b) => b.power - a.power)[0];
-    if (ace !== lead) keys.push(`Their ace is ${ace.name} (${ace.role}, ${R.effPower(L, ace)}) in slot ${pd.theirs.indexOf(ace.pid) + 1}. Put a ${beaters(ace.role)[0]} across from them.`);
+    const ace = theirs.slice().sort((a, b) => ovr(b) - ovr(a))[0];
+    if (ace !== lead) keys.push(`Their ace is ${ace.name} (${ace.role}, ${ovr(ace, R.effPower(L, ace))} OVR) in slot ${pd.theirs.indexOf(ace.pid) + 1}. Put a ${beaters(ace.role)[0]} across from them.`);
     const tired = mine.filter((p) => p.fatigue > 45 && p.injury <= 0).sort((a, b) => b.fatigue - a.fatigue)[0];
     if (tired) keys.push(`${tired.name} is worn down (fatigue ${Math.round(tired.fatigue)}, ${R.effPower(L, tired) - tired.power} Power). Consider the bench.`);
     keys.push('After you lock in, their coach can swap two of his cards. Don\'t leave a slot that one swap can flip.');
@@ -2508,12 +2511,12 @@ export async function render() {
       return h('li', { class: `dy-lu${isSw ? ' is-swapped' : ''}` },
         h('span', { class: 'dy-num' }, String(i + 1)),
         h('button', { class: 'dy-lu-card', disabled: pd.locked, onClick: () => benchSheet(i, g), 'aria-label': `${p.name}, tap to swap with a bench card` },
-          pAvatar(p), h('span', { class: 'dy-lu-text' }, h('span', {}, p.name), h('span', { class: `caption ${ROLE_CLASS(p.role)}` }, `${p.role} · ${R.effPower(L, p)}`), p.fatigue > 30 ? fatigueBar(p) : null)),
+          pAvatar(p), h('span', { class: 'dy-lu-text' }, h('span', {}, p.name), h('span', { class: `caption ${ROLE_CLASS(p.role)}` }, `${p.role} · ${ovr(p, R.effPower(L, p))} OVR`), p.fatigue > 30 ? fatigueBar(p) : null)),
         pd.locked ? h('span', { class: 'dy-lu-move' }) : h('span', { class: 'dy-lu-move' },
           h('button', { class: 'icon-btn', 'aria-label': `Move ${p.name} up`, disabled: i === 0, onClick: () => move(i, -1, g) }, '▲'),
           h('button', { class: 'icon-btn', 'aria-label': `Move ${p.name} down`, disabled: i === 4, onClick: () => move(i, 1, g) }, '▼')),
         h('span', { class: `dy-mu ${m > 0 ? 'win' : m < 0 ? 'loss' : ''}` }, m > 0 ? '▲ EDGE' : m < 0 ? '▼ WEAK' : '= EVEN'),
-        h('span', { class: 'dy-lu-card is-foe' }, pAvatar(q), h('span', { class: 'dy-lu-text' }, h('span', {}, q.name), h('span', { class: `caption ${ROLE_CLASS(q.role)}` }, `${q.role} · ${R.effPower(L, q)}`))));
+        h('span', { class: 'dy-lu-card is-foe' }, pAvatar(q), h('span', { class: 'dy-lu-text' }, h('span', {}, q.name), h('span', { class: `caption ${ROLE_CLASS(q.role)}` }, `${q.role} · ${ovr(q, R.effPower(L, q))} OVR`))));
     });
     const avail = [...players(t), ...players(opp)].filter((p) => p.injury > 0 || p.fatigue > 50).sort((a, b) => b.fatigue - a.fatigue).slice(0, 8);
     const ta = R.seasonTotals(L, t); const tb = R.seasonTotals(L, opp);
@@ -2536,7 +2539,7 @@ export async function render() {
         h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'TALE OF THE TAPE'),
           h('table', { class: 'dy-table dy-tape' }, h('tbody', {}, [
             ['Damage per game', fmt(ta.dmg), fmt(tb.dmg)], ['KOs per game', ta.ko, tb.ko], ['Rounds won', `${ta.rounds}%`, `${tb.rounds}%`],
-            ['Average Power', ta.power, tb.power], ['Average fatigue', ta.fatigue, tb.fatigue],
+            ['Average OVR', ta.ovr ?? ta.power, tb.ovr ?? tb.power], ['Average fatigue', ta.fatigue, tb.fatigue],
           ].map(([k, a, b]) => h('tr', {}, h('td', { class: 'dy-num' }, String(a)), h('th', { scope: 'row' }, k), h('td', { class: 'dy-num' }, String(b)))))))),
       h('section', { class: 'dy-panel', id: 'dy-field' },
         h('h2', { class: 'dy-h' }, 'ON THE FIELD'),
@@ -2583,7 +2586,7 @@ export async function render() {
       content: h('ul', { class: 'dy-list dy-bench' }, bench.map((p) => h('li', {}, h('button', {
         class: 'dy-bench-btn', disabled: !R.available(p),
         onClick: async () => { pd.mine[i] = p.pid; s.close(); await save(); drawGamePlan(g); },
-      }, pAvatar(p), h('span', { class: 'dy-list-text' }, h('span', {}, p.name), h('span', { class: `caption ${ROLE_CLASS(p.role)}` }, `${p.role} · ${R.effPower(L, p)}${p.injury ? ` · injured ${p.injury} wk` : CH.isIn(L, p) ? ' · in the Time Chamber' : ''}`)), fatigueBar(p))))),
+      }, pAvatar(p), h('span', { class: 'dy-list-text' }, h('span', {}, p.name), h('span', { class: `caption ${ROLE_CLASS(p.role)}` }, `${p.role} · ${ovr(p, R.effPower(L, p))} OVR${p.injury ? ` · injured ${p.injury} wk` : CH.isIn(L, p) ? ' · in the Time Chamber' : ''}`)), fatigueBar(p))))),
     });
   }
 

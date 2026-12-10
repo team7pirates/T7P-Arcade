@@ -13,6 +13,7 @@
 import * as R from './dynasty-rules.js';
 import { chirp, lenzPost, fillIn } from '../core/phone-core.js';
 import * as CT from './coach-types.js';
+import { ovr } from '../core/overall.js';
 
 export const FEED_CAP = 80;       // v0.61.0: was 60 (follow-ups and your own posts add to it)
 export const TO_PHONE = 4;          // league posts that reach your phone a week
@@ -64,7 +65,7 @@ const roster = (L, ti) => L.teams[ti].roster.map((pid) => L.players[pid]).filter
 const loudest = (L, ti) => roster(L, ti).filter((p) => !p.me).sort((a, b) => (b.chaos + b.hype) - (a.chaos + a.hype))[0];
 const yourTeam = (L) => (L.user ? L.user.team : L.career ? L.players[L.career.pid]?.team ?? null : null);
 const yourFighter = (L) => (L.career ? L.players[L.career.pid] || null : null);
-const starOf = (L, ti) => roster(L, ti).slice().sort((a, b) => b.power - a.power)[0];
+const starOf = (L, ti) => roster(L, ti).slice().sort((a, b) => ovr(b) - ovr(a))[0];
 const likesFor = (p, rnd, mult = 1) => Math.round((150 + (p?.hype || 50) * 30 + (p?.aura || 50) * 18 + rnd() * 900) * mult);
 
 export function migrate(L) { if (!L.feed) L.feed = []; if (!L.feedSeq) L.feedSeq = 1; return L; }
@@ -360,7 +361,7 @@ export function composeOptions(L) {
   const g = myNextGame(L);
   if (g) {
     const opp = g.home === yourTeam(L) ? g.away : g.home;
-    const targets = roster(L, opp).filter((p) => !p.retired).sort((a, b) => b.power - a.power).slice(0, 3).map((p) => ({ pid: p.pid, name: p.name, line: `${p.role} · ${p.power}` }));
+    const targets = roster(L, opp).filter((p) => !p.retired).sort((a, b) => ovr(b) - ovr(a)).slice(0, 3).map((p) => ({ pid: p.pid, name: p.name, line: `${p.role} · ${ovr(p)} OVR` }));
     kinds.push({ id: 'callout', label: `Call out someone on ${L.teams[opp].name}`, hint: fx.callout, targets });
   }
   return { ok: true, kinds };

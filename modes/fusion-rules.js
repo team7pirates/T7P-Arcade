@@ -10,6 +10,7 @@ import { ROLES } from '../core/combat.js';
 // Tower, so Power stays the safe pick and the others are a style). Chaos is free: it only changes how wild each hit is, not how strong
 // the fighter is. Second role is free (it adds a smaller role edge).
 import { origin as originOf, personality as personalityOf } from './fusion-contracts.js';
+import { ovr } from '../core/overall.js';
 
 export const GYM = {
   power: { min: 50, max: 99, step: 1, per: 1 },
@@ -188,28 +189,28 @@ export function floorFoes(floor, hard, roster, rand = Math.random, avoid = new S
     : Math.min(99, Math.max(20, floorPower(floor, hard) - (size - 1) * 9 + (danger ? DANGER_PL : 0)));
   const count = boss ? Math.max(1, size - 1) : size;
   const pool = roster.filter((c) => c.powerLevel && !avoid.has(c.id));
-  const near = (w) => pool.filter((c) => Math.abs(c.powerLevel - target) <= w);
+  const near = (w) => pool.filter((c) => Math.abs(ovr(c) - target) <= w); // v0.63.0: matched on Overall
   let candidates = near(3);
   if (candidates.length < count * 3) candidates = near(6);
   if (candidates.length < count * 3) candidates = near(12);
-  if (candidates.length < count) candidates = pool.slice().sort((a, b) => Math.abs(a.powerLevel - target) - Math.abs(b.powerLevel - target)).slice(0, count * 4);
+  if (candidates.length < count) candidates = pool.slice().sort((a, b) => Math.abs(ovr(a) - target) - Math.abs(ovr(b) - target)).slice(0, count * 4);
   const picks = [];
   const bag = candidates.slice();
   while (picks.length < count && bag.length) {
     const i = Math.floor(rand() * bag.length);
     picks.push(bag.splice(i, 1)[0]);
   }
-  if (boss) picks.sort((a, b) => b.powerLevel - a.powerLevel);
+  if (boss) picks.sort((a, b) => ovr(b) - ovr(a));
   return picks;
 }
 
 // Bounty for clearing a floor: grows with the floor, doubled on Hard, and half
-// again when the opponents' total Power beat yours (an underdog win).
+// again when the opponents' total Overall beats yours (an underdog win).
 export function bountyFor(floor, hard, fighter, foes) {
   let b = 10 + floor;
   if (isBoss(floor)) b += 15;
-  const foePower = foes.reduce((n, c) => n + c.powerLevel, 0);
-  const underdog = foePower > fighter.powerLevel;
+  const foePower = foes.reduce((n, c) => n + ovr(c), 0);
+  const underdog = foePower > ovr(fighter);
   if (underdog) b = Math.round(b * 1.5);
   if (hard) b *= 2;
   return { bounty: b, underdog };

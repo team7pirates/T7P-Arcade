@@ -19,6 +19,7 @@
 // card's max up so they can always turn into Power.
 
 import * as R from './dynasty-rules.js';
+import { ovr } from '../core/overall.js';
 
 export const LEVELS = [null,
   { slots: 1, growth: 0.40, cap: 3, cost: 0 },
@@ -42,8 +43,8 @@ export const isOpen = (L) => !!L.user && L.phase === 'season';
 
 export function mentorOf(L, p) {
   return myTeam(L).roster.map((pid) => L.players[pid])
-    .filter((q) => q.pid !== p.pid && q.role === p.role && q.career >= 4 && q.power >= p.power && !isIn(L, q))
-    .sort((a, b) => b.power - a.power)[0] || null;
+    .filter((q) => q.pid !== p.pid && q.role === p.role && q.career >= 4 && ovr(q) >= ovr(p) && !isIn(L, q))
+    .sort((a, b) => ovr(b) - ovr(a))[0] || null;
 }
 // Expected growth for one week (in skill points).
 export function weekly(L, p) {

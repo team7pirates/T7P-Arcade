@@ -5,6 +5,7 @@
 
 import * as R from './dynasty-rules.js';
 import * as C from './career-rules.js';
+import { ovr } from '../core/overall.js';
 
 const wk = (L) => `${L.season}:${R.gameWeek(L)}`;
 const inSeason = (L) => L.phase === 'season' || L.phase === 'playoffs';
@@ -45,9 +46,9 @@ export function scoutNote(L) {
   if (!g || !t) return '';
   const opp = L.teams[g.home === t.i ? g.away : g.home];
   const five = R.aiStarters(L, opp);
-  const best = five.slice().sort((a, b) => b.power - a.power)[0];
+  const best = five.slice().sort((a, b) => ovr(b) - ovr(a))[0];
   const tired = five.filter((p) => p.fatigue >= 50).map((p) => p.name.split(' ')[0]);
-  return `${opp.name}: their best is ${best ? `${best.name} (${best.role}, ${best.power})` : 'unknown'}.${tired.length ? ` Tired legs: ${tired.join(', ')}.` : ''}`;
+  return `${opp.name}: their best is ${best ? `${best.name} (${best.role}, ${ovr(best)} OVR)` : 'unknown'}.${tired.length ? ` Tired legs: ${tired.join(', ')}.` : ''}`;
 }
 
 // ---------- Dynasty ----------

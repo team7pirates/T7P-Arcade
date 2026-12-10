@@ -23,6 +23,7 @@ import * as R from './dynasty-rules.js';
 import * as O from './dynasty-off.js';
 import { say, back, sys } from '../core/phone-core.js';
 import { bondOf, addBond, meet } from '../core/phone-bonds.js';
+import { ovr } from '../core/overall.js';
 
 export const TEXTS = 3;
 export const SWAY_PULL = 14;
@@ -54,7 +55,7 @@ export function targets(L) {
   if (!isOpen(L)) return [];
   const out = [];
   for (const t of L.teams) if (t.i !== L.user.team) out.push(...O.expiring(L, t));
-  return out.sort((a, b) => b.power - a.power).slice(0, 8);
+  return out.sort((a, b) => ovr(b) - ovr(a)).slice(0, 8);
 }
 
 // Odds for each pitch: { sway, caught } as 0-1.
@@ -64,7 +65,7 @@ export function odds(L, p, pitch) {
   if (pitch === 'money') sway += R.capOf(me) - R.payroll(L, me) >= O.askFor(L, p, me) ? (p.lowKey ? 0.08 : 0.16) : -0.12;
   if (pitch === 'winning') sway += clamp(((me.w || 0) - (t.w || 0)) / 25, -0.15, 0.18);
   if (pitch === 'time') {
-    const ahead = me.roster.map((pid) => L.players[pid]).filter((q) => q.role === p.role && q.power >= p.power).length;
+    const ahead = me.roster.map((pid) => L.players[pid]).filter((q) => q.role === p.role && ovr(q) >= ovr(p)).length;
     sway += ahead === 0 ? 0.16 : ahead === 1 ? 0 : -0.12;
   }
   if (t.stage === 'contender') sway -= 0.05;
@@ -142,7 +143,7 @@ export function openWindow(L, rand = Math.random) {
   const st = state(L);
   if (st.ai) return; st.ai = true;
   const me = L.teams[L.user.team];
-  const mine = O.expiring(L, me).sort((a, b) => b.power - a.power);
+  const mine = O.expiring(L, me).sort((a, b) => ovr(b) - ovr(a));
   if (mine.length && rand() < AI_CHANCE) {
     const p = mine[0];
     const others = L.teams.filter((t) => t.i !== me.i);
@@ -159,7 +160,7 @@ export function openWindow(L, rand = Math.random) {
   if (rand() < AI_VS_AI) {
     const cands = [];
     for (const t of L.teams) if (t.i !== me.i) cands.push(...O.expiring(L, t));
-    const p = cands.sort((a, b) => b.power - a.power)[Math.floor(rand() * Math.min(5, cands.length))];
+    const p = cands.sort((a, b) => ovr(b) - ovr(a))[Math.floor(rand() * Math.min(5, cands.length))];
     if (p) {
       const thief = L.teams.filter((t) => t.i !== me.i && t.i !== p.team)[Math.floor(rand() * (L.teams.length - 2))];
       if (thief) scandal(L, thief.i, p, L.teams[p.team]);

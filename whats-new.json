@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.63.0",
+      "date": "2026-12-10",
+      "title": "Overall and the new turn order",
+      "items": [
+        "Overall (OVR): the big number on every fighter is now Overall: Power plus what Aura and Clutch are worth in a fight. Power is still a stat you train, and it still sets health and attack. Fighters with low Aura and Clutch rate a point or two under their Power.",
+        "Overall decides who's best: Dynasty and My Career rosters, AI drafts, trades, free agency, contracts, who starts, power rankings, the Pantheon (95+ Overall), Brawl drafts and Forbidden Fusion opponents.",
+        "Trading cards show OVR on the front. A rookie card turns Rare at 85 Overall.",
+        "Who goes first: a Speedster lead strikes first about 6 times in 10. After a knockout, the card that won keeps the first hit on the next one, unless a fresh Speedster steals it (about 4 times in 10). Watch for GOES FIRST and STEALS FIRST HIT.",
+        "Specials carry over: a card that ends a round with a full special that it didn't get to use starts the next round with it full (SPECIAL READY).",
+        "My Career: weekly grade lines adjusted so A's and F's stay as common as before with the new turn order."
+      ]
+    },
+    {
       "version": "0.62.0",
       "date": "2026-12-10",
       "title": "Berries",

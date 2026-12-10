@@ -12,6 +12,7 @@
 import * as R from './dynasty-rules.js';
 import * as CARDS from '../core/cards.js';
 import { characters } from '../core/characters.js';
+import { ovr } from '../core/overall.js';
 
 const SECRET = new Set([9500, 9501, 9502]);
 const AGENT_NAME = { sammy: 'Sammy George', nia: 'Nia Vance', hale: 'Khalil Hale' };
@@ -27,7 +28,7 @@ export function snapshot(L, p, extra = {}) {
   const c = {
     id: `${L.cardSrc}|${p.pid}|${season}`, src: L.cardSrc, pid: p.pid, cid: p.cid ?? null, name: p.name, role: p.role, second: p.second || null,
     team: teamSnap(p.team != null ? L.teams[p.team] : null), season, year: p.career || 1,
-    power: p.power, aura: p.aura, clutch: p.clutch, w: p.stats?.w || 0, l: p.stats?.l || 0, ko: p.stats?.ko || 0, dmg: p.stats?.dmg || 0, gp: p.stats?.gp || 0,
+    power: p.power, aura: p.aura, clutch: p.clutch, chaos: p.chaos, ovr: ovr(p), w: p.stats?.w || 0, l: p.stats?.l || 0, ko: p.stats?.ko || 0, dmg: p.stats?.dmg || 0, gp: p.stats?.gp || 0,
     rc, final: !!final, mode: L.user ? 'Dynasty' : 'My Career', ...extra,
   };
   if (!c.banner) c.banner = c.award ? null : final ? 'FINAL SEASON' : (p.power >= 99 ? '99 CLUB' : null);
@@ -67,7 +68,7 @@ function awardOf(L, p) {
   if (role) return { award: 'role', banner: R.AWARDS[role[0]].toUpperCase() };
   return {};
 }
-const bestOf = (L, t) => t.roster.map((pid) => L.players[pid]).filter(Boolean).sort((a, b) => b.power - a.power)[0];
+const bestOf = (L, t) => t.roster.map((pid) => L.players[pid]).filter(Boolean).sort((a, b) => ovr(b) - ovr(a))[0];
 
 // The season's drop (dynasty-rules hook, right after the season's row).
 let curRow = null;
@@ -138,7 +139,7 @@ export async function collect(L) {
   L.cardDrops = []; L.cardTeamDrops = [];
   const ups = L.cardSrc ? CARDS.upgradeRookies(b, L.cardSrc, (pid) => {
     const p = L.players[pid]; if (!p) return null;
-    return { power: p.power, gpt: (L.history || []).some((r) => r.prodigy === pid), title: !!L.cardRings?.[pid] };
+    return { ovr: ovr(p), gpt: (L.history || []).some((r) => r.prodigy === pid), title: !!L.cardRings?.[pid] };
   }, Math.max(...(L.cardDrops || []).map((d) => d.season), L.season)) : [];
   await CARDS.save(b);
   return { got, packs, ups };

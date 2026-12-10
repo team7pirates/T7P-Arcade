@@ -16,6 +16,7 @@ import * as R from './dynasty-rules.js';
 import * as O from './dynasty-off.js';
 import { runMatch } from '../core/combat.js';
 import { damageDealt } from './brawl-rules.js';
+import { ovr } from '../core/overall.js';
 
 export const GAMES = 3;            // round-robin games a team
 export const SQUAD = 5;
@@ -31,10 +32,10 @@ const roster = (L, t) => t.roster.map((pid) => L.players[pid]).filter((p) => p &
 // best unsigned free agent (a summer invite), then the deepest bench.
 export function squad(L, t, invites) {
   const ps = roster(L, t).filter((p) => p.injury <= 0);
-  const young = ps.filter((p) => p.career <= 2).sort((a, b) => (b.me ? 1 : 0) - (a.me ? 1 : 0) || b.power - a.power); // your My Career fighter always plays
+  const young = ps.filter((p) => p.career <= 2).sort((a, b) => (b.me ? 1 : 0) - (a.me ? 1 : 0) || ovr(b) - ovr(a)); // your My Career fighter always plays
   const out = young.slice(0, SQUAD - 1);
   if (invites.length) { const p = invites.shift(); p.summerInvite = t.i; out.push(p); } // one summer invite a team
-  const bench = ps.filter((p) => !out.includes(p)).sort((a, b) => a.power - b.power);
+  const bench = ps.filter((p) => !out.includes(p)).sort((a, b) => ovr(a) - ovr(b));
   while (out.length < SQUAD && bench.length) out.push(bench.shift());
   while (out.length < SQUAD && invites.length) { const p = invites.shift(); p.summerInvite = t.i; out.push(p); }
   return out.slice(0, SQUAD);
@@ -49,7 +50,7 @@ export function run(L) {
   const seed = (L.seed ^ (target(L) * 2654435761)) >>> 0;
   let s = seed;
   const rand = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-  const invites = O.faPool(L).filter((p) => p.injury <= 0).sort((a, b) => b.power - a.power).slice(0, 40);
+  const invites = O.faPool(L).filter((p) => p.injury <= 0).sort((a, b) => ovr(b) - ovr(a)).slice(0, 40);
   for (const p of invites) delete p.summerInvite;
   const squads = {};
   for (const t of L.teams) squads[t.i] = squad(L, t, invites).map((p) => p.pid);
@@ -89,18 +90,18 @@ export function run(L) {
   const semis = [fight(s1, s4), fight(s2, s3)];
   const final = fight(semis[0].winner, semis[1].winner);
   const champ = final.winner;
-  // How each player did against what his Power says he should do: his share of
-  // his squad's damage over his share of its Power (1 = as expected).
+  // How each player did against what his Overall says he should do: his share of
+  // his squad's damage over his share of its Overall (1 = as expected).
   const squadOf = {}; for (const [ti, pids] of Object.entries(squads)) for (const pid of pids) squadOf[pid] = Number(ti);
   for (const x of Object.values(box)) {
     const mates = squads[x.team].map((pid) => box[pid]).filter(Boolean);
     const dSum = mates.reduce((n, y) => n + y.dmg + y.ko * 2000, 0) || 1;
-    const pSum = squads[x.team].reduce((n, pid) => n + L.players[pid].power, 0) || 1;
-    x.over = Math.round(((x.dmg + x.ko * 2000) / dSum) / (L.players[x.pid].power / pSum) * 100) / 100;
+    const pSum = squads[x.team].reduce((n, pid) => n + ovr(L.players[pid]), 0) || 1;
+    x.over = Math.round(((x.dmg + x.ko * 2000) / dSum) / (ovr(L.players[x.pid]) / pSum) * 100) / 100;
     // The weekly grade's yardstick (career-rules grade()): damage against the
-    // squad's average, with the same Power handicap, plus KOs per game.
+    // squad's average, with the same Overall handicap, plus KOs per game.
     const avgD = mates.reduce((n, y) => n + y.dmg, 0) / Math.max(1, mates.length);
-    const pw = (pid) => R.effPower(L, L.players[pid]);
+    const pw = (pid) => ovr(L.players[pid], R.effPower(L, L.players[pid]));
     const avgPw = squads[x.team].reduce((n, pid) => n + pw(pid), 0) / squads[x.team].length;
     const handicap = Math.min(1.6, Math.max(1, (avgPw / Math.max(1, pw(x.pid))) ** 2));
     x.grade = Math.round(((avgD ? (x.dmg / avgD) * handicap : 1) + (x.ko / Math.max(1, x.gp)) * 0.35) * 100) / 100;

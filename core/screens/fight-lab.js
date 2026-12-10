@@ -7,6 +7,7 @@ import { runMatch, BEATS, SPECIALS, ROLES } from '../combat.js';
 import { playMatch } from '../battle-view.js';
 import { pageHeader } from './settings.js';
 import { tierBadge, roleChips } from '../card.js';
+import { ovr } from '../overall.js';
 
 let size = 1;
 let teams = { A: [], B: [] };
@@ -66,7 +67,7 @@ export function renderFightLab() {
           avatar(c, characters, 'sm'),
           h('span', { class: 'pick-text' },
             h('span', { class: 'pick-name' }, c.name),
-            h('span', { class: 'fl-meta' }, tierBadge(c), h('span', { class: 'caption muted' }, `Power ${c.powerLevel}`), roleChips(c)),
+            h('span', { class: 'fl-meta' }, tierBadge(c), h('span', { class: 'caption muted' }, `OVR ${ovr(c)} · Power ${c.powerLevel}`), roleChips(c)),
           ),
           icon('edit', 16),
         )))),
@@ -79,7 +80,7 @@ export function renderFightLab() {
     const draw = () => list.replaceChildren(...characters.search(input.value, 40).filter((c) => c.powerLevel).map((c) => h('li', {},
       h('button', { class: 'pick-row', onClick: () => { teams[side][i] = c; closeSheet(); drawSetup(); } },
         avatar(c, characters, 'sm'),
-        h('span', { class: 'pick-text' }, h('span', { class: 'pick-name' }, c.name), h('span', { class: 'pick-series' }, `${c.series} · Power ${c.powerLevel} · ${c.mainRole}`)),
+        h('span', { class: 'pick-text' }, h('span', { class: 'pick-name' }, c.name), h('span', { class: 'pick-series' }, `${c.series} · OVR ${ovr(c)} · Power ${c.powerLevel} · ${c.mainRole}`)),
       ))));
     input.addEventListener('input', draw);
     sheet({ title: 'PICK A FIGHTER', wide: true, content: h('div', {}, h('div', { class: 'search-wrap' }, icon('search', 18), input), list) });
@@ -109,6 +110,7 @@ export function renderFightLab() {
     return h('section', { class: 'panel fl-wheel' },
       h('h2', { class: 'label-spaced set-title' }, 'ROLE WHEEL'),
       h('p', { class: 'caption muted' }, 'Main role beating the other card\'s main role: +10% damage. Second role beating it: +5%. A second role also adds a small perk (Striker +1.5% damage, Tank 1.5% less damage taken, Speedster dodges 2% of hits, Mystic specials hit 10% harder, Tactician +3% damage in a bad matchup). A full special meter fires the role\'s special move.'),
+      h('p', { class: 'caption muted' }, 'Who goes first: a Speedster lead strikes first about 6 times in 10 (otherwise a coin flip). After a knockout the winner keeps the first hit, but a fresh Speedster coming in can steal it about 4 times in 10. A full special that\'s still unused when the round ends carries into the next round.'),
       h('table', { class: 'rec-table fl-wheel-table' },
         h('thead', {}, h('tr', {}, ['Role', 'Beats', 'Special'].map((t) => h('th', { scope: 'col' }, t)))),
         h('tbody', {}, ROLES.map((r) => h('tr', {},

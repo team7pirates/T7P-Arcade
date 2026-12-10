@@ -38,6 +38,7 @@ import { unlockedFaces } from '../core/card-sets.js';
 import { earn as earnCards } from '../core/cards-quick.js';
 import { createPhone } from '../core/phone-ui.js';
 import * as PD from '../core/phone-dating.js';
+import { ovr } from '../core/overall.js';
 
 const OLD_DATA_KEY = 'fusion';                 // before save slots (moved into slot 1)
 const OLD_RUN_KEY = 'save:forbidden-fusion';
@@ -144,7 +145,7 @@ function planFloor(r) {
   let foes; let mod = 0; let mult = 1; let type = null;
   if (p && p.crew) {
     const target = Math.max(20, floorPower(floor, r.hard) - 5);
-    foes = roster.filter((c) => c.powerLevel && !avoid.has(c.id) && !p.ids.includes(c.id)).sort((a, b) => Math.abs(a.powerLevel - target) - Math.abs(b.powerLevel - target)).slice(0, 12)
+    foes = roster.filter((c) => c.powerLevel && !avoid.has(c.id) && !p.ids.includes(c.id)).sort((a, b) => Math.abs(ovr(a) - target) - Math.abs(ovr(b) - target)).slice(0, 12)
       .sort(() => Math.random() - 0.5).slice(0, 3);
     mult = p.mult; type = 'crew';
   } else if (p && p.ids) {
@@ -853,7 +854,7 @@ export async function render() {
     const waitingNow = r.phone ? FP.waiting(r) : [];
     const swarm = swarmSize(fl) > 1;
     const tags = [story, boss && r.next.type !== 'crew' ? 'BOSS' : null, swarm && !boss ? `OMEGA SWARM ×${foes.length}` : null, boss && foes.length > 1 ? `BOSS SQUAD ×${foes.length}` : null, FP.phoneAura(r) ? `+${FP.phoneAura(r)} AURA FROM YOUR PHONE` : null, r.hard ? 'HARD' : null].filter(Boolean);
-    const foePower = foes.reduce((n, c) => n + c.powerLevel, 0);
+    const foePower = foes.reduce((n, c) => n + ovr(c), 0);
 
     fill(root,
       header(`FLOOR ${fl}${r.hard ? ' · HARD' : ''}`, () => drawLab()),
@@ -876,7 +877,7 @@ export async function render() {
         h('p', { class: 'label-spaced ff-vs' }, foes.length > 1 ? `THEY SEND ${foes.length}` : 'YOUR OPPONENT'),
         h('div', { class: `ff-foes n-${foes.length}` }, foes.map((c) => characterCard(c, { size: foes.length > 1 ? 'sm' : 'md', stats: foes.length === 1 }))),
         h('p', { class: 'caption muted ff-center' },
-          foePower > me.powerLevel ? 'Underdog fight: Bounty is worth half again if you win.' : `Clear it for ${fmt(bountyFor(fl, r.hard, me, foes).bounty)} Bounty.`),
+          foePower > ovr(me) ? 'Underdog fight: Bounty is worth half again if you win.' : `Clear it for ${fmt(bountyFor(fl, r.hard, me, foes).bounty)} Bounty.`),
         waitingNow.length ? h('button', { class: 'ff-phone-alert', onClick: () => phone.openThread(waitingNow[0].key) },
           h('span', { class: 'ff-phone-alert-icon' }, '📱'),
           h('span', {}, h('strong', {}, `${waitingNow[0].name} is waiting on your reply.`), ' How you answer can change who you fight.')) : null,

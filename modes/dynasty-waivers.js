@@ -18,6 +18,7 @@
 
 import * as R from './dynasty-rules.js';
 import * as O from './dynasty-off.js';
+import { ovr } from '../core/overall.js';
 
 export const DEADLINE = 10;
 export const MIN_ROSTER = 7;
@@ -37,7 +38,7 @@ export const cutByYou = (L, p) => p.waiver?.season === L.season && p.waiver.from
 
 // Free agents you can sign right now.
 export function pool(L) {
-  return O.faPool(L).filter((p) => !cutByYou(L, p)).sort((a, b) => b.power - a.power);
+  return O.faPool(L).filter((p) => !cutByYou(L, p)).sort((a, b) => ovr(b) - ovr(a));
 }
 
 export function canRelease(L, pid) {
@@ -92,9 +93,9 @@ export function weekly(L, rand = Math.random) {
     if (rand() > CLAIM_CHANCE) continue;
     const fits = L.teams.filter((t) => t.i !== L.user.team && t.i !== p.waiver.from).map((t) => {
       const same = roster(L, t).filter((q) => q.role === p.role);
-      const worst = (same.length ? same : roster(L, t)).filter((q) => !q.loan).sort((a, b) => a.power - b.power)[0];
+      const worst = (same.length ? same : roster(L, t)).filter((q) => !q.loan).sort((a, b) => ovr(a) - ovr(b))[0];
       return { t, worst };
-    }).filter(({ t, worst }) => worst && p.power - worst.power >= CLAIM_EDGE
+    }).filter(({ t, worst }) => worst && ovr(p) - ovr(worst) >= CLAIM_EDGE
       && O.seriesCount(L, t, p.series, [worst.pid]) < R.MAX_PER_SERIES
       && O.capCheck(L, t, priceOf(p), [worst.pid]).ok)
       // Worst record gets first claim, like real waivers.

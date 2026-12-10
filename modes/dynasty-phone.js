@@ -26,6 +26,7 @@ import * as D from '../core/phone-dating.js';
 import * as T from './dynasty-tamper.js';
 import { pickPhoto, captionFor } from '../core/phone-scenes.js';
 import { streakOf } from '../core/phone-core.js';
+import { ovr } from '../core/overall.js';
 
 export const CHAT_BOOST = 3;
 export const POWER_BOOST = 2; // v0.36.0: LET LOOSE is now +2 Power (Power counts for more).
@@ -116,15 +117,15 @@ function buildOffer(L, rand, wantPick) {
         if (!legal(L, t.i, [y.pid], [x.pid])) continue;
         const their = tv(L, y, t) - tv(L, x, t);
         const myGain = tv(L, x, me) - tv(L, y, me);
-        if (kind === 'swap' && their >= 2 && myGain >= 0 && x.power >= y.power - 3) cands.push({ give: [y.pid], get: [x.pid], score: myGain + rand() * 3 });
+        if (kind === 'swap' && their >= 2 && myGain >= 0 && ovr(x) >= ovr(y) - 3) cands.push({ give: [y.pid], get: [x.pid], score: myGain + rand() * 3 });
         if (kind === 'buy') {
           const pv = pickValue(L, theirPick, t); const pvMe = pickValue(L, theirPick, me);
-          if (their - pv >= 1 && myGain + pvMe >= -3 && y.power > x.power) cands.push({ give: [y.pid], get: [x.pid], pickTi: theirPick, pickTo: me.i, score: myGain + pvMe + rand() * 3 });
+          if (their - pv >= 1 && myGain + pvMe >= -3 && ovr(y) > ovr(x)) cands.push({ give: [y.pid], get: [x.pid], pickTi: theirPick, pickTo: me.i, score: myGain + pvMe + rand() * 3 });
         }
         if (kind === 'sell') {
           const pt = myPicks.includes(me.i) ? me.i : myPicks[0];
           const pv = pickValue(L, pt, t); const pvMe = pickValue(L, pt, me);
-          if (their + pv >= 1 && myGain - pvMe >= -4 && x.power > y.power) cands.push({ give: [y.pid], get: [x.pid], pickTi: pt, pickTo: t.i, score: myGain - pvMe + rand() * 3 });
+          if (their + pv >= 1 && myGain - pvMe >= -4 && ovr(x) > ovr(y)) cands.push({ give: [y.pid], get: [x.pid], pickTi: pt, pickTo: t.i, score: myGain - pvMe + rand() * 3 });
         }
       }
     }
@@ -146,7 +147,7 @@ function offerText(L, o) {
 function offerHint(L, o) {
   const y = L.players[o.give[0]]; const x = L.players[o.get[0]];
   const pk = o.pickTi != null ? ` ${o.pickTo === L.user.team ? '+ you get' : '+ you send'} the ${L.teams[o.pickTi].abbr} pick` : '';
-  return `Send ${y.name} (${y.role}, ${y.power}) · get ${x.name} (${x.role}, ${x.power})${pk}`;
+  return `Send ${y.name} (${y.role}, ${ovr(y)} OVR) · get ${x.name} (${x.role}, ${ovr(x)} OVR)${pk}`;
 }
 function offerEvent(L, rand, wantPick = false) {
   const ph = phoneOf(L);
@@ -260,7 +261,7 @@ function socialAfterGame(L, g) {
     if (L.phase !== 'playoffs') ph.winRun = won ? (ph.winRun || 0) + 1 : 0;
     const big = !won ? null : L.phase === 'playoffs' ? 'playoff' : opp.w > me.w + 1 ? 'upset' : [3, 5, 8].includes(ph.winRun) ? 'streak' : null;
     if (big && (big === 'playoff' || ph.lenzWeek !== wk)) {
-      const best = roster(L, me).filter((p) => p.portrait).sort((a, b) => (b.ovr || b.power || 0) - (a.ovr || a.power || 0));
+      const best = roster(L, me).filter((p) => p.portrait).sort((a, b) => ovr(b) - ovr(a));
       const star = best.length ? pick(best.slice(0, 4), rand) : null;
       if (star) {
         ph.lenzWeek = wk;
@@ -275,7 +276,7 @@ function socialAfterGame(L, g) {
       if (p) {
         ph.lenzWeek = wk;
         const type = pick(['train', 'train', 'eat', 'off', 'fight'], rand);
-        lenzPost(ph, { who: p.name, cid: p.cid, photo: (lz = pickPhoto(ph, type, rand)), caption: captionFor(lz, 'lenz', rand), likes: Math.round(ph.followers * (0.02 + rand() * 0.03)) + 30, when, verified: (p.ovr || p.power || 0) >= 85 });
+        lenzPost(ph, { who: p.name, cid: p.cid, photo: (lz = pickPhoto(ph, type, rand)), caption: captionFor(lz, 'lenz', rand), likes: Math.round(ph.followers * (0.02 + rand() * 0.03)) + 30, when, verified: ovr(p) >= 85 });
       }
     }
     // One fan @s you directly.
@@ -439,7 +440,7 @@ R.hooks.seasonRowPhone = (L, row) => {
   const ph = phoneOf(L); const me = L.teams[L.user.team]; const rand = Math.random;
   const when = `Season ${row.season}`;
   if (row.champion === me.i) {
-    const best = roster(L, me).filter((p) => p.portrait).sort((a, b) => (b.ovr || b.power || 0) - (a.ovr || a.power || 0));
+    const best = roster(L, me).filter((p) => p.portrait).sort((a, b) => ovr(b) - ovr(a));
     lenzPost(ph, { who: me.name, cid: best[0]?.cid ?? null, photo: 'grail-trophy', caption: `CHAMPIONS. The Celestial Grail is ours. 🏆 ${row.score[0]}–${row.score[1]}.`, likes: Math.round(ph.followers * 0.25) + 500, when, mine: true, verified: true,
       comments: [{ who: pick(FAN_HANDLES, rand), text: 'WE DID IT 😭🏆' }, { who: pick(FAN_HANDLES, rand), text: 'Dynasty. Say it with me.' }] });
   }
@@ -473,7 +474,7 @@ export function answer(L, t, q) {
     if (!O.tradeOpen(L)) return `Nothing until trades open again. ${O.tradeClosedWhy(L)}`;
     if (q.id === 'need') {
       const five = R.aiStarters(L, them);
-      const thin = R.ROLES.map((r) => [r, five.filter((p) => p.role === r).reduce((n, p) => Math.max(n, p.power), 0)]).sort((a, b) => a[1] - b[1])[0][0];
+      const thin = R.ROLES.map((r) => [r, five.filter((p) => p.role === r).reduce((n, p) => Math.max(n, ovr(p)), 0)]).sort((a, b) => a[1] - b[1])[0][0];
       const want = them.stage === 'rebuild' ? 'young cards with upside, cap space and draft picks' : them.stage === 'contender' ? 'Power right now, someone who wins us fights this season' : `a real ${thin}`;
       return `We're ${R.STAGE_LABEL[them.stage].toLowerCase()}. I want ${want}. Our weakest spot is ${thin}. Bring me something.`;
     }
@@ -488,11 +489,11 @@ export function answer(L, t, q) {
     if (q.id === 'feel') {
       if (p.injury > 0) return `Still hurt. ${p.injury} more week${p.injury === 1 ? '' : 's'}, then I'm back.`;
       const tired = (p.fatigue || 0) >= 40;
-      return tired ? 'Legs are heavy, coach. A week off wouldn\'t hurt.' : p.power >= 85 ? 'Never better. Put me in.' : 'Good. Working every day.';
+      return tired ? 'Legs are heavy, coach. A week off wouldn\'t hurt.' : ovr(p) >= 85 ? 'Never better. Put me in.' : 'Good. Working every day.';
     }
     if (q.id === 'deal') {
       const left = p.contract?.left ?? 0;
-      if (left <= 1) return `It's up after this season. I'd love to stay${p.power >= 85 ? ', but I know what I\'m worth' : ''}.`;
+      if (left <= 1) return `It's up after this season. I'd love to stay${ovr(p) >= 85 ? ', but I know what I\'m worth' : ''}.`;
       return `${left} more seasons. I'm good, coach. Just want to win.`;
     }
   }

@@ -7,6 +7,7 @@
 // Power, from what each season records from now on (p.powerLog).
 
 import * as R from './dynasty-rules.js';
+import { ovr } from '../core/overall.js';
 
 export const RING_PER_YEAR = 2;  // your picks each off-season
 const LOG_MAX = 20;
@@ -136,7 +137,7 @@ export function chartable(L) {
   const seen = new Set(); const out = [];
   const add = (p, tag) => { if (p && !seen.has(p.pid) && (p.powerLog || []).length >= 1) { seen.add(p.pid); out.push({ pid: p.pid, name: p.name, tag }); } };
   if (L.user) for (const pid of L.teams[L.user.team].roster) add(L.players[pid], 'Your team');
-  Object.values(L.players).filter((p) => p.team != null && !p.retired).sort((a, b) => b.power - a.power).slice(0, 12).forEach((p) => add(p, 'League best'));
+  Object.values(L.players).filter((p) => p.team != null && !p.retired).sort((a, b) => ovr(b) - ovr(a)).slice(0, 12).forEach((p) => add(p, 'League best'));
   Object.values(L.honors || {}).flat().forEach((x) => add(L.players[x.pid], 'Ring of Honor'));
   return out;
 }
