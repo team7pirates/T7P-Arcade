@@ -2446,3 +2446,11 @@ body:has(.ph-open:not([hidden])) .dy-wrap, body:has(.ph-open:not([hidden])) .ff-
 .tc-rewards li.is-on { background: rgba(240,192,117,.12); }
 .tc-rew-ic { font-size: 22px; width: 28px; text-align: center; }
 .tc-jukebox { display: flex; flex-wrap: wrap; gap: 8px; }
+/* v0.61.0: writing your own Chirp post */
+.ph-postbtn { font-size: .8rem; padding: 4px 8px; }
+.ph-postsheet { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; flex: 1; }
+.ph-opt.is-on { outline: 2px solid var(--brand-gold, #f5c451); }
+.ph-post-type { width: 100%; resize: none; min-height: 64px; }
+.ph-send-wide { border: 0; border-radius: 999px; padding: 10px 14px; font-weight: 700; background: #1d9bf0; color: #fff; cursor: pointer; }
+.ph-send-wide[disabled] { opacity: .45; cursor: default; }
+.dy-finder .dy-chips { margin-bottom: 8px; }

@@ -27,6 +27,8 @@ import * as WK from './dynasty-weekly.js';
 import * as MAP from './dynasty-map.js';
 import { sfx } from '../core/sfx.js';
 import * as DP from './dynasty-phone.js';
+import * as LF from './league-feed.js';
+import * as CT from './coach-types.js';
 import * as T from './dynasty-tamper.js';
 import * as W from './dynasty-waivers.js';
 import * as CH from './dynasty-chamber.js';
@@ -114,6 +116,12 @@ export async function render() {
     me: () => ({ name: L?.user ? me().name : 'You', cid: null }),
     onPostReply: (id, optionId) => {
       if (!L) return null;
+      const ph0 = DP.ensure(L); const x0 = (ph0.feed || []).find((y) => y.id === id);
+      if (x0?.pending?.type === 'follow') { // v0.61.0: a follow-up the week after a call-out
+        const r = LF.replyFollow(L, ph0, id, optionId);
+        if (r?.fx?.boost) DP.addBoost(L, r.fx.boost, 1);
+        save(); if (document.querySelector('.dy-hub3, .dy-next')) drawHub(); return r?.line || null;
+      }
       const line = DP.replyPost(L, id, optionId);
       save();
       if (document.querySelector('.dy-hub3, .dy-next')) drawHub();
@@ -124,6 +132,18 @@ export async function render() {
     aiSetting: () => (L?.user ? `The player is ${L.user.coach || 'the head coach'}, head coach of ${me().name} in the Anime Fighting League. Season ${L.season}, ${L.phase === 'season' ? `week ${L.week}` : L.phase}, record ${me().w}-${me().l}.` : ''),
     contacts: () => (L?.user ? me().roster.map((pid) => L.players[pid]).filter(Boolean).concat(T.targets(L)).map((p) => ({ key: `p-${p.pid}`, name: p.name, cid: p.cid ?? null, kind: 'player' })) : []),
     wallet: () => dynastyWallet(),
+    // v0.61.0: your own posts.
+    composeOptions: () => (L?.user ? LF.composeOptions(L) : { ok: false, why: 'Pick a save first.', kinds: [] }),
+    onCompose: (o) => {
+      if (!L?.user) return null;
+      const r = LF.compose(L, o); if (!r.post) return { ok: false, line: r.line };
+      if (r.fx?.boost) DP.addBoost(L, r.fx.boost, 1);
+      LF.postToPhone(L, DP.ensure(L), r.post); save();
+      return { line: r.line, postId: r.post.id, targetName: r.target?.name || null, targetCid: r.target?.cid ?? null };
+    },
+    onComposeAnswer: (id, text) => { if (!L?.user) return; LF.setAnswer(L, DP.ensure(L), id, text); save(); },
+    quickFor: (t) => (L?.user ? DP.asks(L, t) : null), // v0.61.0: questions with real answers
+    quickAnswer: (t, q) => (L?.user ? DP.answer(L, t, q) : null),
     getPhone: () => { if (!L || !L.user) return null; const ph = DP.ensure(L); ph.bondClock = `${L.season}:${L.phase}:${R.gameWeek(L)}`; return ph; },
     save: () => save(),
     getKey: () => L?.user?.phoneKey || 'p',
@@ -306,6 +326,7 @@ export async function render() {
       content: h('div', { class: 'dy-jobsheet' },
         tinted(t, t, 'dy-arena dy-arena-sm'),
         h('p', { class: 'caption muted' }, `${R.DIVISIONS[t.div]} Division · ${t.arena} · Payroll ${R.payroll(L, t)} of ${R.capOf(t)}`),
+        t.coachName ? h('p', { class: 'caption muted' }, `Coach ${t.coachName}: ${CT.typeOf(t).icon} ${CT.label(t)}`) : null,
         h('p', { class: 'body-text' }, `The front office expects: ${R.EXPECT_LABEL[t.stage]}.${rv ? ` Rivalry: ${rv.trophy} vs ${team(rv.team).name}.` : ''}`),
         h('ul', { class: 'dy-mini-roster' }, ps.map((p) => h('li', {}, pAvatar(p), h('span', {}, p.name), h('span', { class: `caption ${ROLE_CLASS(p.role)}` }, p.role), h('span', { class: 'dy-num' }, String(p.power))))),
         h('div', { class: 'btn-row' },
@@ -965,6 +986,7 @@ export async function render() {
 
   // ---------- The Front Office tab ----------
   const trade = { ti: null, give: [], get: [], givePicks: [], getPicks: [] };
+  const finder = { need: null, shop: null, deals: null }; // v0.61.0: the trade finder
 
   // ---------- v0.58.0: loans (dynasty-loans.js) ----------
   function loansPanel() {
@@ -1026,14 +1048,42 @@ export async function render() {
     if (L.phase === 'offseason') {
       parts.unshift(h('section', { class: 'dy-panel' }, h('p', { class: 'label-spaced gold' }, 'THE OFF-SEASON'), offSteps(),
         h('button', { class: 'btn btn-primary btn-wide', onClick: drawOff }, `Continue: ${O.OFF_LABEL[L.off.step]}`)));
-      if (O.tradeOpen(L)) parts.push(tradePanel());
+      if (O.tradeOpen(L)) parts.push(finderPanel(), tradePanel());
       else parts.push(h('p', { class: 'caption muted' }, O.tradeClosedWhy(L)));
     } else if (L.phase === 'season') {
-      parts.push(tradePanel(), loansPanel(), pickupPanel());
+      parts.push(finderPanel(), tradePanel(), loansPanel(), pickupPanel());
     } else {
       parts.push(h('p', { class: 'caption muted' }, O.tradeClosedWhy(L)));
     }
     shell(h('div', { class: 'dy-content dy-office' }, parts));
+  }
+
+  // v0.61.0: the trade finder. Pick a role you need or a card to shop; it
+  // lists deals the other side would take right now. Load one into the
+  // builder below to look it over before you propose.
+  function finderPanel() {
+    const t = me();
+    const run = () => { finder.deals = O.findTrades(L, { need: finder.need, shop: finder.shop }); drawOffice(); };
+    const chip = (r) => h('button', { class: `dy-chip${finder.need === r ? ' is-on' : ''}`, 'aria-pressed': finder.need === r ? 'true' : 'false', onClick: () => { finder.need = r; finder.shop = null; run(); } }, r);
+    const deals = finder.deals;
+    const nm = (pid) => L.players[pid];
+    return h('section', { class: 'dy-panel dy-finder' },
+      h('h2', { class: 'dy-h' }, 'TRADE FINDER'),
+      h('p', { class: 'caption muted' }, 'Need a role, or want to move a card? The finder lists deals the other team would take right now. Load one to check it before you propose.'),
+      h('p', { class: 'label-spaced' }, 'I NEED A'),
+      h('div', { class: 'dy-chips' }, R.ROLES.map(chip)),
+      h('label', { class: 'dy-field' }, h('span', { class: 'label-spaced' }, 'OR SHOP'),
+        h('select', { class: 'dy-select', onChange: (e) => { finder.shop = e.target.value ? Number(e.target.value) : null; finder.need = null; if (finder.shop != null) run(); else { finder.deals = null; drawOffice(); } } },
+          h('option', { value: '' }, 'Pick one of your cards…'),
+          players(t).filter((p) => p.injury <= 0 && !p.loan).sort((a, b) => b.power - a.power).map((p) => h('option', { value: String(p.pid), selected: finder.shop === p.pid }, `${p.name} · ${p.role} · ${p.power}`)))),
+      deals == null ? null : !deals.length
+        ? h('p', { class: 'caption gold' }, finder.need ? `Nobody would give you a better ${finder.need} for one of your cards right now. Try adding a draft pick in the builder.` : 'No team would take that card for one of theirs right now.')
+        : h('ul', { class: 'dy-list' }, deals.map((d) => h('li', {},
+          crest(team(d.ti), 32),
+          h('span', { class: 'dy-list-text' },
+            h('span', {}, `Get ${nm(d.get[0]).name} (${nm(d.get[0]).role} · ${nm(d.get[0]).power})`),
+            h('span', { class: 'caption muted' }, `from ${team(d.ti).name} for ${nm(d.give[0]).name} (${nm(d.give[0]).role} · ${nm(d.give[0]).power}) · ${d.score} interest`)),
+          h('button', { class: 'btn btn-secondary btn-sm', onClick: () => { trade.ti = d.ti; trade.give = d.give.slice(); trade.get = d.get.slice(); trade.givePicks = []; trade.getPicks = []; drawOffice(); setTimeout(() => document.querySelector('.dy-trade')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }), 50); } }, 'Load')))));
   }
 
   function tradePanel() {
@@ -1084,7 +1134,7 @@ export async function render() {
         if (!ok) return;
         O.doTrade(L, t.i, them.i, trade.give.slice(), trade.get.slice(), { givePicks: trade.givePicks.slice(), getPicks: trade.getPicks.slice() });
         L.pending = null;
-        trade.give = []; trade.get = []; trade.givePicks = []; trade.getPicks = [];
+        trade.give = []; trade.get = []; trade.givePicks = []; trade.getPicks = []; finder.deals = null; finder.shop = null;
         await save(); toast('Trade done.'); drawOffice();
       } }, 'Propose trade'));
   }
@@ -2392,7 +2442,7 @@ export async function render() {
     const predictable = mineLog.length === 3 && mineLog.every((x) => x === mineLog[0]) && mineLog[0] !== 'balanced';
     const answer = R.counterOf(bk.lean);
     return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'SCOUTING: THEIR STYLE'),
-      h('p', { class: 'body-text' }, `${opp.coachName} leans `, h('b', {}, `${lean.icon} ${lean.label}`), ` with this roster and calls it about half the time.`),
+      h('p', { class: 'body-text' }, `${opp.coachName} (${CT.typeOf(opp).icon} ${CT.label(opp)}) leans `, h('b', {}, `${lean.icon} ${lean.label}`), ` with this roster and calls it about half the time.`),
       h('div', { class: 'dy-style-log', 'aria-label': 'Their last calls' },
         h('span', { class: 'caption muted' }, recent.length ? 'LAST CALLS' : 'No games on film yet.'),
         recent.map((x) => h('span', { class: 'dy-style-chip', title: R.STYLES[x].label }, `${R.STYLES[x].icon} ${R.STYLES[x].label}`))),

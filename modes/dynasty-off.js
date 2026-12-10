@@ -927,6 +927,44 @@ export function evaluateTrade(L, ti, give, get, opts = {}) {
   if (!capOk) return { ok: false, score: Math.min(score, 30), why: 'It puts them too far over the cap.' };
   return { ok: margin >= 2, score, margin, why: margin >= 2 ? `${them.name} (${R.STAGE_LABEL[them.stage]}) accept.` : `${them.name} (${R.STAGE_LABEL[them.stage]}) want more.` };
 }
+// v0.61.0: the trade finder. Deals the other team would accept right now,
+// 1 card for 1 card. need: a role you want; shop: one of your cards to move.
+// Returns up to `max` deals, best card first, one per team.
+export function findTrades(L, { need = null, shop = null, max = 3 } = {}) {
+  if (!L.user || !tradeOpen(L)) return [];
+  const me = L.teams[L.user.team];
+  const free = (p) => p && p.injury <= 0 && !p.loan && !p.me && (L.phase !== 'offseason' || (p.contract?.left ?? 1) > 0);
+  const mine = roster(L, me).filter(free);
+  const myVal = (p) => tradeValue(L, p, me);
+  const out = []; const used = new Set();
+  if (shop != null) {
+    const s = L.players[shop]; if (!free(s) || s.team !== me.i) return [];
+    for (const t of L.teams) {
+      if (t.i === me.i) continue;
+      const theirs = roster(L, t).filter(free).sort((a, b) => b.power - a.power);
+      for (const c of theirs) {
+        const ev = evaluateTrade(L, t.i, [s.pid], [c.pid]);
+        if (ev.ok) { out.push({ ti: t.i, give: [s.pid], get: [c.pid], score: ev.score }); break; }
+      }
+    }
+    return out.sort((a, b) => L.players[b.get[0]].power - L.players[a.get[0]].power).slice(0, max);
+  }
+  const atRole = roster(L, me).filter((p) => p.role === need).map((p) => p.power);
+  const bar = atRole.length ? Math.min(...atRole) : 0;
+  const wanted = Object.values(L.players).filter((p) => p.team != null && p.team !== me.i && p.role === need && free(p) && p.power > bar)
+    .sort((a, b) => b.power - a.power).slice(0, 40);
+  const cheap = mine.slice().sort((a, b) => myVal(a) - myVal(b));
+  for (const c of wanted) {
+    if (used.has(c.team) || out.length >= max) continue;
+    for (const g of cheap) {
+      if (g.role === need && (atRole.length <= 1 || g.power >= c.power)) continue; // don't send your only one, or a better one
+      const ev = evaluateTrade(L, c.team, [g.pid], [c.pid]);
+      if (ev.ok) { out.push({ ti: c.team, give: [g.pid], get: [c.pid], score: ev.score }); used.add(c.team); break; }
+    }
+  }
+  return out;
+}
+
 // fromTi sends `give` to toTi and gets `get` back (plus draft picks, if any).
 export function doTrade(L, fromTi, toTi, give, get, picks = {}) {
   const a = L.teams[fromTi]; const b = L.teams[toTi];

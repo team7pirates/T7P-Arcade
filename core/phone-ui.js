@@ -221,7 +221,7 @@ export function createPhone(opts) {
     if (app === 'settings' && setPage) { setPage = null; draw(); return; }
     if (app === 'compose') { go('messages'); return; }
     if (app === 'thread') go(String(threadKey).startsWith('date-') ? 'dating' : wide() ? 'home' : 'messages');
-    else if (app === 'post') go('chirp');
+    else if (app === 'post' || app === 'chirpPost') go('chirp');
     else go('home');
   }
 
@@ -411,14 +411,17 @@ export function createPhone(opts) {
     }
     const setup = h('button', { class: 'ph-linkbtn', onClick: () => { setPage = 'ai'; go('settings'); } }, ai.hasKey() ? 'AI replies are off or out for today. Check Settings.' : 'Type your own: add a free AI key in Settings ›');
     if (t.pending) return h('div', { class: 'ph-composer is-hint' }, setup);
-    const QK = quickFor(opts.mode);
-    const quick = isDate(t) ? [{ tone: 'flirty', text: 'Thinking about you 😊' }, ...QK.filter((q) => q.tone !== 'hostile')] : QK;
+    // v0.61.0: a mode can give a thread its own questions with real answers
+    // (ask your coach what he expects, your agent about your contract...).
+    const QK = opts.quickFor?.(t) || quickFor(opts.mode);
+    const quick = isDate(t) ? [{ tone: 'flirty', text: 'Thinking about you 😊' }, ...quickFor(opts.mode).filter((q) => q.tone !== 'hostile')] : QK;
     return h('div', { class: 'ph-composer is-quick' },
       h('div', { class: 'ph-quick' }, quick.map((q) => h('button', { class: `ph-qchip is-${q.tone}`, onClick: () => {
         if (!useQuick(ph, t.key)) { flash(`${shortName(t.name)} is busy. Text again ${ph.bondClock ? 'next week' : 'tomorrow'}.`); return; }
         t.msgs.push({ from: 'me', text: q.text });
-        const backs = q.tone === 'flirty' ? ['Same 😊', 'Stop it, you\'re sweet', 'Was just about to text you!'] : quickBackFor(opts.mode)[q.tone];
-        t.msgs.push({ from: 'them', text: pick(backs, Math.random) });
+        const asked = q.ask && opts.quickAnswer ? opts.quickAnswer(t, q) : null;
+        const backs = q.tone === 'flirty' ? ['Same 😊', 'Stop it, you\'re sweet', 'Was just about to text you!'] : quickBackFor(opts.mode)[q.tone] || quickBackFor(opts.mode).friendly;
+        t.msgs.push({ from: 'them', text: asked || pick(backs, Math.random) });
         const d = addBond(ph, t.key, q.tone, { romance: isDate(t) });
         opts.save?.(); sfx.play(q.tone === 'hostile' ? 'special' : 'tap'); draw();
         const n = bondNote(ph, t, d); if (n) flash(n);
@@ -476,10 +479,53 @@ export function createPhone(opts) {
     const feed = ph?.feed || [];
     const list = chirpTab === 'mentions' ? feed.filter((p) => p.mention) : feed;
     const tab = (id, label) => h('button', { class: `ph-tab${chirpTab === id ? ' is-on' : ''}`, onClick: () => { chirpTab = id; draw(); } }, label, id === 'mentions' && pendingMentions(ph) ? h('span', { class: 'ph-dot is-inline' }, String(pendingMentions(ph))) : null);
-    fill(screen, status(), h('div', { class: 'ph-chirp-top' }, h('button', { class: 'ph-back', 'aria-label': 'Back', onClick: () => go('home') }, '‹'), h('span', { class: 'ph-chirp-logo' }, '🐦'), h('span')),
+    const canPost = !!opts.composeOptions;
+    fill(screen, status(), h('div', { class: 'ph-chirp-top' }, h('button', { class: 'ph-back', 'aria-label': 'Back', onClick: () => go('home') }, '‹'), h('span', { class: 'ph-chirp-logo' }, '🐦'),
+      canPost ? h('button', { class: 'ph-linkbtn ph-postbtn', 'aria-label': 'Write a post', onClick: () => { cp = { kind: null, target: null, text: '' }; go('chirpPost'); } }, '✏️ Post') : h('span')),
       h('div', { class: 'ph-tabs' }, tab('all', 'For you'), tab('mentions', 'Mentions')),
       ph?.followers != null ? h('p', { class: 'ph-sub' }, `${fmtN(ph.followers)} followers${opts.followerNote ? ` · ${opts.followerNote}` : ''}`) : null,
       list.length ? h('div', { class: 'ph-feed' }, list.map((p) => postCard(p))) : h('p', { class: 'ph-empty' }, chirpTab === 'mentions' ? 'Nobody has @ you yet.' : 'Nobody is posting yet.'));
+  }
+  // v0.61.0: write your own post (hype the fans, flex, or call someone out).
+  // With an AI key you can type it yourself and the target answers in character.
+  let cp = { kind: null, target: null, text: '' };
+  function chirpPostApp() {
+    const o = opts.composeOptions?.() || { ok: false, why: 'You can\'t post here.', kinds: [] };
+    const top = h('div', { class: 'ph-chirp-top' }, h('button', { class: 'ph-back', 'aria-label': 'Back', onClick: () => go('chirp') }, '‹'), h('span', { class: 'ph-chirp-logo' }, 'New post'), h('span'));
+    if (!o.ok) { fill(screen, status(), top, h('p', { class: 'ph-empty' }, o.why)); return; }
+    const k = o.kinds.find((x) => x.id === cp.kind);
+    const typing = ai.ready();
+    const box = typing ? h('textarea', { class: 'ph-type ph-post-type', maxlength: 280, rows: 3, placeholder: 'Write it yourself (or leave empty for a ready-made line)…', 'aria-label': 'Your post' }, cp.text) : null;
+    if (box) box.addEventListener('input', () => { cp.text = box.value; });
+    if (box) box.addEventListener('keydown', (e) => e.stopPropagation());
+    const ready = k && (k.id !== 'callout' || cp.target != null);
+    const send = async () => {
+      if (!ready || aiBusy) return;
+      const text = typing ? scrub(cp.text.trim()).slice(0, 280) : '';
+      const res = opts.onCompose?.({ kind: k.id, targetPid: cp.target, text });
+      if (!res) return;
+      sfx.play(k.id === 'callout' ? 'special' : 'correct');
+      if (res.ok === false) { flash(res.line); return; }
+      chirpTab = 'all'; go('chirp'); if (res.line) flash(res.line);
+      // The AI writes the target's answer to what you typed.
+      if (text && res.targetName && typing && opts.onComposeAnswer) {
+        try {
+          const r = await characterReply({ t: { key: `lf${res.postId}`, name: res.targetName, cid: res.targetCid ?? null, kind: 'rival' }, text, history: [], setting: opts.aiSetting?.() || '' });
+          opts.onComposeAnswer(res.postId, r.reply); if (app === 'chirp' || app === 'post') draw();
+        } catch { /* the ready-made answer stays */ }
+      }
+    };
+    fill(screen, status(), top,
+      h('div', { class: 'ph-pad ph-postsheet' },
+        h('p', { class: 'ph-opts-head' }, 'WHAT KIND OF POST?'),
+        h('div', { class: 'ph-opts' }, o.kinds.map((x) => h('button', { class: `ph-opt${cp.kind === x.id ? ' is-on' : ''} is-${x.id === 'callout' ? 'hostile' : 'hype'}`, 'aria-pressed': cp.kind === x.id ? 'true' : 'false', onClick: () => { cp.kind = x.id; cp.target = null; draw(); } },
+          h('span', { class: 'ph-opt-text' }, x.label), h('span', { class: 'ph-opt-hint' }, x.hint)))),
+        k && k.id === 'callout' ? h('div', {}, h('p', { class: 'ph-opts-head' }, 'WHO?'),
+          h('div', { class: 'ph-opts' }, k.targets.map((t) => h('button', { class: `ph-opt${cp.target === t.pid ? ' is-on' : ''}`, 'aria-pressed': cp.target === t.pid ? 'true' : 'false', onClick: () => { cp.target = t.pid; draw(); } },
+            h('span', { class: 'ph-opt-text' }, t.name), h('span', { class: 'ph-opt-hint' }, t.line))))) : null,
+        k ? box : null,
+        k ? h('button', { class: 'ph-send-wide', disabled: !ready, onClick: send }, 'Post on Chirp') : null,
+        h('p', { class: 'ph-muted' }, 'One post a week. Call-outs get settled in the fight, and the other side answers the week after.')));
   }
   function postView(ph) {
     const p = (ph?.feed || []).find((x) => x.id === postId);
@@ -761,7 +807,7 @@ export function createPhone(opts) {
     screen.classList.toggle('is-wide', wide());
     screen.dataset.app = app;
     screen.dataset.icons = pr.icons; screen.dataset.text = pr.text; device.dataset.frame = pr.frame;
-    ({ lock: () => lockScreen(ph), compose: () => composeApp(ph), home: () => home(ph), messages: () => messages(ph), thread: () => threadView(ph), chirp: () => chirpApp(ph), post: () => postView(ph), lenz: () => lenzApp(ph), boo: () => booApp(ph), photos: () => photosApp(ph), calendar: () => calendarApp(ph), wallet: () => walletApp(ph), news: () => news(ph), deals: () => deals(ph), dating: () => datingApp(ph), settings }[app] || (() => home(ph)))();
+    ({ lock: () => lockScreen(ph), compose: () => composeApp(ph), chirpPost: () => chirpPostApp(ph), home: () => home(ph), messages: () => messages(ph), thread: () => threadView(ph), chirp: () => chirpApp(ph), post: () => postView(ph), lenz: () => lenzApp(ph), boo: () => booApp(ph), photos: () => photosApp(ph), calendar: () => calendarApp(ph), wallet: () => walletApp(ph), news: () => news(ph), deals: () => deals(ph), dating: () => datingApp(ph), settings }[app] || (() => home(ph)))();
     refreshBadge();
   }
   function refreshBadge() {

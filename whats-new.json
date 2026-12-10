@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "0.61.0",
+      "date": "2026-12-10",
+      "title": "Talk back",
+      "items": [
+        "Post on Chirp yourself: hype the fans, flex after a win, or call out someone on your next opponent. One post a week. With an AI key you can type it, and the fighter you called out answers in character.",
+        "Call-outs get settled in the fight, and the week after, the loser claps back or goes ghost. Lose and the winner rubs it in, and you choose how to answer. Go quiet and the caller doubles down.",
+        "Every AI coach has a personality: Old-school, Players' coach, Hothead, Numbers guy, Quiet professor, Showman, Motivator or Veteran. It shows in how they post, text and talk.",
+        "Ask questions without an AI key. My Career: ask your coach what he expects, what to work on, or if you're starting; ask your agent about your contract, sponsors and your goal. Dynasty: ask a GM what he's looking for and who he likes on your team, or ask your fighters how they feel.",
+        "My Career: a team group chat. Teammates react after games, the coach drops in, and how you answer gives +1 Aura, coach trust, or a closer bond.",
+        "Press conferences open with your last game: the score, the MVP, what happened.",
+        "Dynasty: the Trade Finder in the Front Office. Pick a role you need, or a card to shop, and see deals other teams would take right now. Load one into the trade builder to look it over.",
+        "Fix: an unsigned Summer League standout could crash the results screen."
+      ]
+    },
+    {
       "version": "0.60.0",
       "date": "2026-12-10",
       "title": "Fixes from the playtest",

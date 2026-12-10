@@ -2,9 +2,11 @@
 // Hall of Fame. Uses the shared phone (core/phone-core.js) like Dynasty and
 // Forbidden Fusion; the phone lives in L.career.phone.
 
+import * as CT from './coach-types.js';
 import * as R from './dynasty-rules.js';
 import { basePhone, say, chirp, lenzPost, snap, fresh, fillIn, sys, back, mine, streakOf } from '../core/phone-core.js';
 import { pickPhoto, captionFor } from '../core/phone-scenes.js';
+import { addBond } from '../core/phone-bonds.js';
 import { store } from '../core/store.js';
 import * as C from './career-rules.js';
 
@@ -122,6 +124,17 @@ export function reply(L, key, optionId) {
   const pd = th.pending; const o = pd.options.find((x) => x.id === optionId);
   if (!o) return null;
   mine(th, o.text); th.pending = null;
+  if (pd.type === 'teamchat') {
+    if (pd.season !== L.season || pd.week !== R.gameWeek(L)) { sys(th, 'That moment passed.'); return 'Too late for that one.'; }
+    if (o.id === 'hype') {
+      const k = C.trainKey(L); const b = L.career.boost?.k === k ? L.career.boost : (L.career.boost = { k, aura: 0 });
+      b.aura = Math.min(3, b.aura + 1);
+      back(th, `${pd.from}: THAT'S what I'm talking about 🔥`); return '+1 Aura for your next fight.';
+    }
+    if (o.id === 'focus') { L.career.trust = Math.min(100, C.trustOf(L) + 1); back(th, `Coach ${C.myTeam(L).coachName}: Good. That's a leader talking.`); return 'Coach saw it. Trust +1.'; }
+    if (pd.pid != null) addBond(ph, `p-${pd.pid}`, 'funny');
+    back(th, `${pd.from}: 😂😂 I'm screenshotting that`); return `You and ${pd.from} got closer.`;
+  }
   if (pd.type === 'deal') {
     L.career.offerId = null;
     if (o.id === 'no') { back(th, 'Your call. I\'ll keep the line open.'); return 'You passed.'; }
@@ -162,7 +175,7 @@ export function seasonPayday(L) {
 }
 
 // ---------- The weekly phone ----------
-const COACH = (L) => ({ key: 'coach', name: `Coach ${C.myTeam(L).coachName}`, kind: 'coach', icon: '📋' });
+const COACH = (L) => ({ key: 'coach', name: `Coach ${C.myTeam(L).coachName}`, kind: 'coach', icon: '📋', persona: CT.typeOf(C.myTeam(L)).persona });
 const FANS = ['{me} is HIM 🔥', 'Who taught {me} to fight like that??', '{me} cooking every week', 'Put {me} in the lineup every game coach', '{me} rookie card going up 📈', '{me} just different'];
 const HATERS = ['{me} overrated, I said what I said', '{me} disappeared tonight 💀', 'Bench {me}. Next question.', '{me} fans real quiet now'];
 const MY_POSTS = { big: ['Another one. 🔥', 'Locked in all week. This is why.', 'They\'re gonna remember that one.'], win: ['Team win. On to the next.', 'Good work by everybody. 💪'], potw: ['Player of the Week. God is good. 🙏', 'Week {week} belonged to us. 🏅'] };
@@ -177,8 +190,9 @@ export function afterGame(L, e) {
   const grow = e.played ? ({ 'A+': 600, A: 350, B: 150, C: 60, D: 0, F: -80 }[e.grade] || 0) + (e.won ? 80 : 0) + (e.mvp ? 300 : 0) : 20;
   ph.followers = Math.max(500, Math.round((ph.followers || 1500) + grow * (0.7 + p.hype / 100)));
   // The coach, on your big nights and your bad ones.
+  // v0.61.0: in his own voice (coach-types.js).
   const q = C.coachReact(L, e);
-  if (q) say(ph, COACH(L), q);
+  if (q) say(ph, COACH(L), CT.line(C.myTeam(L), e.grade === 'F' ? 'toYouBad' : 'toYouGood', {}, rand));
   // Fans on Chirp.
   if (e.played && (e.grade === 'A+' || e.grade === 'A' || e.mvp || rand() < 0.3)) {
     chirp(ph, { who: pick(['animefan_22', 'aflwatcher', 'ko_counter', 'gridiron_gojo', 'tank_tuesdays', 'bracketbuster']), handle: '', text: fillIn(pick(e.grade === 'D' || e.grade === 'F' ? HATERS : FANS), v), likes: 40 + Math.floor(rand() * 400), mention: true, when: e.week ? `Week ${e.week}` : e.round });
@@ -195,6 +209,9 @@ export function afterGame(L, e) {
     const type = pick(['train', 'eat', 'off', 'fight']);
     if (m) snap(ph, { from: m.name, cid: m.cid, key: `snap-${m.pid}`, photo: (sp = pickPhoto(ph, type, rand)), caption: captionFor(sp, 'snap', rand), when: e.week ? `Week ${e.week}` : '' });
   }
+  // v0.61.0: the team group chat (last week's question expires).
+  const tc = ph.threads.find((x) => x.key === 'team'); if (tc?.pending?.type === 'teamchat') tc.pending = null;
+  if (L.phase === 'season' && rand() < 0.55) teamChat(L, e, rand);
   // Your agent: a sponsor calls after a breakout night, or now and then.
   const hasOffer = ph.threads.some((t) => t.key === 'agent' && t.pending);
   if (!hasOffer && L.career.deals.length < MAX_DEALS && ((e.mvp || e.grade === 'A+') ? rand() < 0.35 : rand() < 0.08)) sendOffer(L, e.mvp ? 'Phones are ringing after that one.' : '');
@@ -331,3 +348,86 @@ export async function retire(L) {
   return entry;
 }
 export const hallList = async () => (await store.get(HALL_KEY, null)) || [];
+
+// ---------- v0.61.0: ask questions without AI ----------
+// Each thread gets its own questions; the answer comes from your real
+// situation (and the coach answers in his own personality).
+const ASK = {
+  coach: [
+    { id: 'expect', ask: true, tone: 'ask', text: 'What are my expectations, coach?' },
+    { id: 'work', ask: true, tone: 'ask', text: 'What should I work on?' },
+    { id: 'start', ask: true, tone: 'ask', text: 'Am I starting this week?' },
+  ],
+  agent: [
+    { id: 'contract', ask: true, tone: 'ask', text: 'Where\'s my contract at?' },
+    { id: 'brands', ask: true, tone: 'ask', text: 'Any sponsors interested?' },
+    { id: 'goal', ask: true, tone: 'ask', text: 'What do you need from me this season?' },
+  ],
+};
+export function asks(L, t) {
+  if (!L?.career || !C.myTeam(L)) return null;
+  if (t.key === 'coach') return ASK.coach;
+  if (t.key === 'agent') return ASK.agent;
+  return null;
+}
+const STAND = {
+  'Franchise player': 'You\'re the guy here. We build the plan around you.',
+  'Day-one starter': 'You start every week this season. We drafted you to play.',
+  Starter: 'You\'re one of my five. Keep your grades at B or better and it stays that way.',
+  Rotation: 'You\'re in the rotation. Stack a couple of good weeks and you\'ll start.',
+  Bench: 'Right now you\'re behind on the depth chart. Train, stay ready, and earn it.',
+  Prospect: 'Get drafted first. Then we talk.',
+};
+const STAT_TIP = { power: 'Power. You get pushed around in exchanges.', aura: 'Aura. Your specials come too late.', clutch: 'Clutch. You fade when the fight gets close.' };
+export function answer(L, t, q) {
+  const p = C.me(L); const team = C.myTeam(L);
+  if (t.key === 'coach') {
+    if (q.id === 'expect') return `${p.loan ? 'You\'re here on loan to play, so you play. ' : ''}${STAND[C.standing(L)] || ''} ${CT.typeOf(team).expect}`.trim();
+    if (q.id === 'work') {
+      const gap = { power: (R.maxOf(p) - p.power) / 2, aura: (70 - p.aura) / 4, clutch: (70 - p.clutch) / 4 };
+      const stat = Object.entries(gap).sort((a, b) => b[1] - a[1])[0][0];
+      return `${STAT_TIP[stat]} Ask me in a real talk and I'll make that training count double.`;
+    }
+    if (q.id === 'start') {
+      if (L.phase !== 'season' && L.phase !== 'playoffs') return 'No fights right now. Rest up.';
+      if (!R.available(p)) return 'You\'re hurt. Get healthy first.';
+      return C.startsThisWeek(L) ? 'Yes. You\'re in the lineup this week. Be ready.' : 'Not this week. Stay sharp, you might get the call.';
+    }
+  }
+  if (t.key === 'agent') {
+    const deal = agentDeal(L);
+    if (q.id === 'contract') return `${p.contract ? `Your team deal: ${C.contractLine(p)}.` : 'You don\'t have a team deal right now.'} Our deal has ${deal.left} season${deal.left === 1 ? '' : 's'} left.`;
+    if (q.id === 'brands') {
+      const n = L.career.deals.length; const f = Math.round(fame(L));
+      if (n >= MAX_DEALS) return `You've got ${n} deals, that's the max. Let's keep them happy.`;
+      return f >= 60 ? `Brands are circling. Big nights bring the calls. You've got ${n} of ${MAX_DEALS} deals.` : `Not yet. Get your Hype up and win some big nights. You've got ${n} of ${MAX_DEALS} deals.`;
+    }
+    if (q.id === 'goal') {
+      const g = L.career.goal;
+      if (g && g.season === L.season && g.met == null) return `Your goal: ${goalText(g.kind, g)}`;
+      return 'Stay healthy, play well, keep your Hype up. That\'s what gets you paid.';
+    }
+  }
+  return null;
+}
+
+// ---------- v0.61.0: the team group chat ----------
+const CHAT_WIN = ['{m}: Locker room is LOUD right now 🔊', '{m}: That\'s how we do it. Who\'s buying dinner?', '{m}: {opp} didn\'t know what hit them 😤', '{m}: Big win fam. Film tomorrow, celebrate tonight.'];
+const CHAT_LOSS = ['{m}: Rough one. We bounce back.', '{m}: Nobody hang their head. Next week we fix it.', '{m}: I\'m watching film tonight if anybody wants in.', '{m}: That one stings. Let\'s use it.'];
+const CHAT_YOU = ['{m}: {me} you were cooking tonight 🔥', '{m}: Somebody give {me} the game ball', '{m}: {me} different. That\'s all.'];
+function teamChat(L, e, rand) {
+  const ph = phoneOf(L); const t = C.myTeam(L); const p = C.me(L);
+  const mates = t.roster.map((pid) => L.players[pid]).filter((x) => x && !x.me);
+  if (!mates.length) return;
+  const m = pick(mates, rand);
+  const g = (L.schedule[(e.week || L.week) - 1] || []).find((x) => x.home === t.i || x.away === t.i);
+  const opp = g ? L.teams[g.home === t.i ? g.away : g.home].name : 'them';
+  const pool = e.played && (e.grade === 'A+' || e.grade === 'A' || e.mvp) ? CHAT_YOU : e.won ? CHAT_WIN : CHAT_LOSS;
+  const th = say(ph, { key: 'team', name: `${t.name} group chat`, kind: 'team', icon: '👥' }, fillIn(pick(pool, rand), { m: m.name, me: p.name, opp }));
+  if (rand() < 0.35) back(th, `Coach ${t.coachName}: ${CT.line(t, e.won ? 'win' : 'loss', {}, rand)}`);
+  th.pending = { type: 'teamchat', season: L.season, week: R.gameWeek(L), from: m.name, pid: m.pid, options: [
+    { id: 'hype', tone: 'hype', text: e.won ? 'Let\'s run it back next week 🔥' : 'We good. Next week we eat. 🔥', hint: '+1 Aura for your next fight' },
+    { id: 'focus', tone: 'focus', text: 'Film at 8. Let\'s get better.', hint: 'Coach trust +1' },
+    { id: 'funny', tone: 'funny', text: e.won ? `${m.name.split(' ')[0]} owes everybody dinner 😂` : 'At least we looked good losing 😂', hint: `Closer with ${m.name.split(' ')[0]}` },
+  ] };
+}

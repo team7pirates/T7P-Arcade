@@ -18,6 +18,7 @@
 //     BACK (+1 Chaos). Wins go up on Lenz, and your fighters send Boo snaps.
 //     Texts stay in Messages.
 
+import * as CT from './coach-types.js';
 import * as R from './dynasty-rules.js';
 import * as O from './dynasty-off.js';
 import { basePhone, pick, fresh, fillIn, say, mine, back, sys, note, trim, chirp, lenzPost, snap, answerPost } from '../core/phone-core.js';
@@ -209,7 +210,7 @@ function coachEvent(L, g) {
   const u = L.user.team;
   if (!g?.result || g.result.winner !== u) return;
   const ti = g.home === u ? g.away : g.home; const t = L.teams[ti];
-  const th = say(ph, { key: `coach-${ti}`, name: `${t.coachName || 'Coach'} (${t.abbr} coach)`, kind: 'coach', icon: '🧢' }, line(L, LOSER));
+  const th = say(ph, { key: `coach-${ti}`, name: `${t.coachName || 'Coach'} (${t.abbr} coach)`, kind: 'coach', icon: '🧢', persona: CT.typeOf(t).persona }, line(L, LOSER));
   th.pending = { type: 'coach', options: [
     { id: 'gloat', tone: 'gloat', text: line(L, GLOAT), hint: `+${COACH_BOOST} Chaos next game (your squad saw that)` },
     { id: 'respect', tone: 'respect', text: line(L, RESPECT), hint: `+${COACH_BOOST} Aura next game` },
@@ -449,3 +450,51 @@ R.hooks.seasonRowPhone = (L, row) => {
   }
 };
 R.hooks.tamperWindow = (L) => { phoneOf(L); T.openWindow(L); };
+
+// ---------- v0.61.0: ask questions without AI ----------
+const ASK_GM = [
+  { id: 'need', ask: true, tone: 'ask', text: 'What are you looking for?' },
+  { id: 'want', ask: true, tone: 'ask', text: 'Who on my team do you like?' },
+];
+const ASK_PLAYER = [
+  { id: 'feel', ask: true, tone: 'ask', text: 'How you feeling?' },
+  { id: 'deal', ask: true, tone: 'ask', text: 'You happy with your contract?' },
+  { tone: 'hype', text: 'Caught your last game. You\'ve been playing great 🔥' },
+];
+export function asks(L, t) {
+  if (!L?.user) return null;
+  if (String(t.key).startsWith('gm-')) return ASK_GM;
+  if (String(t.key).startsWith('p-')) { const p = L.players[Number(t.key.slice(2))]; return p && p.team === L.user.team ? ASK_PLAYER : null; }
+  return null;
+}
+export function answer(L, t, q) {
+  if (String(t.key).startsWith('gm-')) {
+    const them = L.teams[Number(t.key.slice(3))]; if (!them) return null;
+    if (!O.tradeOpen(L)) return `Nothing until trades open again. ${O.tradeClosedWhy(L)}`;
+    if (q.id === 'need') {
+      const five = R.aiStarters(L, them);
+      const thin = R.ROLES.map((r) => [r, five.filter((p) => p.role === r).reduce((n, p) => Math.max(n, p.power), 0)]).sort((a, b) => a[1] - b[1])[0][0];
+      const want = them.stage === 'rebuild' ? 'young cards with upside, cap space and draft picks' : them.stage === 'contender' ? 'Power right now, someone who wins us fights this season' : `a real ${thin}`;
+      return `We're ${R.STAGE_LABEL[them.stage].toLowerCase()}. I want ${want}. Our weakest spot is ${thin}. Bring me something.`;
+    }
+    if (q.id === 'want') {
+      const mine = L.teams[L.user.team].roster.map((pid) => L.players[pid]).filter((p) => p.injury <= 0 && !p.loan);
+      const top = mine.sort((a, b) => O.tradeValue(L, b, them) - O.tradeValue(L, a, them))[0];
+      return top ? `Honestly? ${top.name}. Make it worth my while and we can talk.` : 'Nobody right now.';
+    }
+  }
+  if (String(t.key).startsWith('p-')) {
+    const p = L.players[Number(t.key.slice(2))]; if (!p) return null;
+    if (q.id === 'feel') {
+      if (p.injury > 0) return `Still hurt. ${p.injury} more week${p.injury === 1 ? '' : 's'}, then I'm back.`;
+      const tired = (p.fatigue || 0) >= 40;
+      return tired ? 'Legs are heavy, coach. A week off wouldn\'t hurt.' : p.power >= 85 ? 'Never better. Put me in.' : 'Good. Working every day.';
+    }
+    if (q.id === 'deal') {
+      const left = p.contract?.left ?? 0;
+      if (left <= 1) return `It's up after this season. I'd love to stay${p.power >= 85 ? ', but I know what I\'m worth' : ''}.`;
+      return `${left} more seasons. I'm good, coach. Just want to win.`;
+    }
+  }
+  return null;
+}

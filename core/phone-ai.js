@@ -42,7 +42,7 @@ export function persona(t) {
   }
   const c = t.cid != null ? characters.get(t.cid) : null;
   const own = t.kind === 'coach' && t.key === 'coach';
-  const role = ROLE[own ? 'mycoach' : t.kind] || 'someone the player knows';
+  const role = `${ROLE[own ? 'mycoach' : t.kind] || 'someone the player knows'}${t.persona ? `. Personality: ${t.persona}` : ''}`;
   if (c) return { text: `${c.name}${c.series ? ` from ${c.series}` : ''}. Talk the way ${c.name} talks in their story. In this game they are ${role}.`, date: false, own };
   return { text: `${t.name}, ${role}.`, date: false, own };
 }

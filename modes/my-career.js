@@ -37,6 +37,7 @@ import { createPhone } from '../core/phone-ui.js';
 import { originalsGrid, faceTabs } from '../core/face-grid.js';
 import { panelClip, burst } from '../core/motion-art.js';
 import * as G from './career-gear.js';
+import * as CT from './coach-types.js';
 import * as OSM from './osm-reader.js';
 import * as V from './career-voice.js';
 import * as CC from './career-coach.js';
@@ -97,8 +98,24 @@ export async function render() {
     aiSetting: () => (live() ? `The player is ${C.me(L).name}, a ${C.me(L).role} on ${C.myTeam(L).name} in the Anime Fighting League (season ${C.me(L).career} of their career, ${L.phase === 'season' ? `week ${L.week}` : L.phase}). They are a fighter, not a coach.` : ''),
     contacts: () => (live() ? C.myTeam(L).roster.map((pid) => L.players[pid]).filter((x) => x && !x.me).map((x) => ({ key: `p-${x.pid}`, name: x.name, cid: x.cid ?? null, kind: 'player' })) : []),
     wallet: () => careerWallet(),
+    quickFor: (t) => (live() ? CP.asks(L, t) : null), // v0.61.0: questions with real answers
+    quickAnswer: (t, q) => (live() ? CP.answer(L, t, q) : null),
     getPhone: () => { if (!live()) return null; const ph = CP.phoneOf(L); ph.bondClock = `${L.season}:${L.phase}:${L.week}`; return ph; },
-    onPostReply: (id, optionId) => { if (!L) return null; const t = LF.replyCallout(L, CP.phoneOf(L), id, optionId); save(); if (root.querySelector('.mc-card')) drawHub(); return t; }, // v0.57.0
+    onPostReply: (id, optionId) => { // v0.57.0; v0.61.0: follow-ups the week after a call-out
+      if (!L) return null;
+      const ph = CP.phoneOf(L); const x = (ph.feed || []).find((y) => y.id === id);
+      const t = x?.pending?.type === 'follow' ? LF.replyFollow(L, ph, id, optionId)?.line : LF.replyCallout(L, ph, id, optionId);
+      save(); if (root.querySelector('.mc-card')) drawHub(); return t;
+    },
+    // v0.61.0: your own posts.
+    composeOptions: () => (live() ? LF.composeOptions(L) : { ok: false, why: 'Start a career first.', kinds: [] }),
+    onCompose: (o) => {
+      if (!live()) return null;
+      const r = LF.compose(L, o); if (!r.post) return { ok: false, line: r.line };
+      LF.postToPhone(L, CP.phoneOf(L), r.post); save(); if (root.querySelector('.mc-card')) drawHub();
+      return { line: r.line, postId: r.post.id, targetName: r.target?.name || null, targetCid: r.target?.cid ?? null };
+    },
+    onComposeAnswer: (id, text) => { if (!live()) return; LF.setAnswer(L, CP.phoneOf(L), id, text); save(); },
     save: () => save(),
     getKey: () => L?.career?.phoneKey || 'p',
     setKey: (k) => { if (L?.career) { L.career.phoneKey = k; save(); } },
@@ -674,7 +691,7 @@ export async function render() {
       V.TALK_SAY[last.kind] ? [h('span', { class: 'caption muted' }, 'You:'), h('span', { class: 'body-text' }, V.sayLine(V.TALK_SAY[last.kind]))] : null,
       h('span', { class: 'caption muted' }, `Coach ${last.coach}:`), h('span', { class: 'body-text' }, `"${last.line}"`), h('span', { class: 'caption' }, last.effect)) : null;
     if (!C.canTalk(L)) return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'TALK TO THE COACH'), lastBox, h('p', { class: 'caption muted' }, `You can talk to him again in ${Math.max(1, C.nextTalkWeek(L) - R.gameWeek(L))} week${C.nextTalkWeek(L) - R.gameWeek(L) === 1 ? '' : 's'}.`));
-    return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, `TALK TO COACH ${t.coachName.toUpperCase()}`),
+    return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, `TALK TO COACH ${t.coachName.toUpperCase()}`), h('p', { class: 'caption muted' }, `${CT.typeOf(t).icon} ${CT.label(t)}: ${CT.typeOf(t).persona.split(':')[1]?.trim() || ''}`),
       h('p', { class: 'caption muted' }, 'His door is open once every 3 weeks. What do you say?'),
       h('div', { class: 'mc-train' }, Object.entries(C.TALKS).map(([k, x]) => sayBtn(V.TALK_SAY[k], x.line, async () => { const r = C.talk(L, k); sfx.play(r?.ok ? 'correct' : 'wrong'); await save(); drawHub(); }))),
       lastBox);
@@ -729,7 +746,7 @@ export async function render() {
     const ps = t.roster.map((pid) => L.players[pid]).sort((a, b) => b.power - a.power);
     const five = new Set(R.aiStarters(L, t).map((x) => x.pid));
     return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, `${t.name.toUpperCase()} · ${t.w}-${t.l}`),
-      h('p', { class: 'caption muted' }, `Coach ${t.coachName}. ★ = the coach's five right now.`),
+      h('p', { class: 'caption muted' }, `Coach ${t.coachName} (${CT.typeOf(t).icon} ${CT.label(t)}). ★ = the coach's five right now.`),
       h('ul', { class: 'dy-list' }, ps.map((q) => h('li', { class: q.me ? 'is-you' : '' }, face(q, 'sm'),
         h('span', { class: 'dy-list-text' }, h('span', {}, `${five.has(q.pid) ? '★ ' : ''}${q.name}`), h('span', { class: `caption ${ROLE_CLASS(q.role)}` }, `${q.role} · ${q.power}${q.injury ? ` · OUT ${q.injury} wk` : ''}`))))));
   }
@@ -790,7 +807,7 @@ export async function render() {
           h('p', { class: 'mc-grade' }, h('span', { class: 'caption muted' }, 'YOUR GRADE'), h('b', {}, e.grade)),
           h('p', { class: 'body-text' }, `${fmt(e.line?.[0] || 0)} damage · ${e.line?.[1] || 0} KO · ${e.line?.[2] || 0} special${(e.line?.[2] || 0) === 1 ? '' : 's'}${e.mvp ? ' · Game MVP 🏅' : ''}`),
           h('p', { class: 'caption muted' }, `Coach trust now ${e.trust} (${C.TRUST_MOVE[e.grade] + (e.won ? 1 : 0) >= 0 ? '+' : ''}${C.TRUST_MOVE[e.grade] + (e.won ? 1 : 0)}).`),
-          (() => { const q = C.coachReact(L, e); return q ? h('p', { class: 'mc-talk-last' }, h('span', { class: 'caption muted' }, `Coach ${C.myTeam(L).coachName}:`), h('span', { class: 'body-text' }, `"${q}"`)) : null; })(),
+          (() => { const q0 = C.coachReact(L, e); const q = q0 && CT.line(C.myTeam(L), e.grade === 'F' ? 'toYouBad' : 'toYouGood', {}, () => ((e.week || 1) * 7 % 10) / 10); return q ? h('p', { class: 'mc-talk-last' }, h('span', { class: 'caption muted' }, `Coach ${C.myTeam(L).coachName}:`), h('span', { class: 'body-text' }, `"${q}"`)) : null; })(),
         ] : h('p', { class: 'body-text' }, P().injury > 0 ? 'You sat this one out, hurt.' : 'You watched from the bench.'),
         e.potw ? h('p', { class: `dy-boost${e.potw.me ? ' gold' : ''}` }, e.potw.me ? '🏅 You\'re the AFL Player of the Week!' : `🏅 Player of the Week: ${e.potw.name} (${team(e.potw.team)?.abbr || ''})`) : null,
         h('button', { class: 'btn btn-primary btn-wide', onClick: () => draw() }, 'Back to the week'))));

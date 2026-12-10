@@ -26,7 +26,23 @@ function nextRival(L) {
 const capTight = (L, t) => R.payroll(L, t) >= R.capOf(t) * 0.97;
 
 // Coach questions. q can use the league; a: one answer per tone.
+// v0.61.0: your last game, for the opening question.
+function lastGame(L) {
+  const t = myT(L);
+  for (let w = L.week - 1; w >= 1; w--) { const g = (L.schedule[w - 1] || []).find((x) => (x.home === t.i || x.away === t.i) && x.result); if (g) return g; }
+  return null;
+}
 const QUESTIONS = [
+  { id: 'last', when: (L) => !!lastGame(L), q: (L) => {
+    const g = lastGame(L); const t = myT(L); const opp = L.teams[g.home === t.i ? g.away : g.home].name;
+    const won = g.result.winner === t.i; const sc = won ? `${Math.max(...g.result.score)}-${Math.min(...g.result.score)}` : `${Math.min(...g.result.score)}-${Math.max(...g.result.score)}`;
+    const mvp = L.players[g.result.mvp];
+    return won ? `${sc} over ${opp} last week${mvp && mvp.team === t.i ? `, with ${mvp.name} the MVP` : ''}. What did you see?` : `${opp} beat you ${sc} last week. What went wrong?`;
+  }, a: (L) => {
+    const g = lastGame(L); const won = g.result.winner === myT(L).i;
+    return won ? { confident: 'We were the better team. That\'s it.', humble: 'The fighters executed. All credit to them.', fiery: 'That\'s what happens when you talk about us all week.', funny: 'I saw a lot of punching. Mostly by us.' }
+      : { confident: 'Bad night. Doesn\'t change who we are.', humble: 'They outcoached me. I\'ll be better.', fiery: 'Some of my guys didn\'t show up. They know who they are.', funny: 'We were testing a new strategy. It\'s called losing.' };
+  } },
   { id: 'state', when: () => true, q: (L) => `Where are the ${myT(L).name} right now?`,
     a: { confident: 'We\'re a contender. Everybody else is playing for second.', humble: 'We\'re a work in progress. I like the direction.', fiery: 'Not where I want us. Some guys are about to find that out.', funny: 'Right here, at this podium. Next question.' } },
   { id: 'streak', when: (L) => myT(L).streak >= 2, q: 'You\'re on a run. What\'s changed?',
@@ -55,10 +71,11 @@ const key = (L) => `${L.season}:${L.week}`;
 export const pressDue = (L) => !!L.user && L.phase === 'season' && L.week % R.MAG_EVERY === 0 && L.user.press?.key !== key(L);
 export function pressScene(L) {
   const qs = QUESTIONS.filter((x) => x.when(L));
-  const first = qs.find((x) => LEAD.includes(x.id)) || qs[0];
+  const first = qs.find((x) => x.id === 'last') || qs.find((x) => LEAD.includes(x.id)) || qs[0]; // v0.61.0: last week's game leads
   const rest = qs.filter((x) => x !== first);
-  const second = rest.length ? pick(L, rest) : qs[0];
-  return [first, second].map((x) => ({ id: x.id, q: typeof x.q === 'function' ? x.q(L) : x.q, options: Object.keys(TONES).map((t) => ({ id: t, tone: TONES[t], label: x.a[t] })) }));
+  const hot = rest.filter((x) => LEAD.includes(x.id));
+  const second = hot.length ? pick(L, hot) : rest.length ? pick(L, rest) : qs[0];
+  return [first, second].map((x) => ({ id: x.id, q: typeof x.q === 'function' ? x.q(L) : x.q, options: Object.keys(TONES).map((t) => ({ id: t, tone: TONES[t], label: (typeof x.a === 'function' ? x.a(L) : x.a)[t] })) }));
 }
 export function answer(L, questions, tones) {
   const t = myT(L);

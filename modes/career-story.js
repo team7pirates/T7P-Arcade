@@ -178,6 +178,14 @@ export function planSeason(L) {
 
 // ---------- Press conferences (the week before each issue) ----------
 const QUESTIONS = [
+  // v0.61.0: the press room opens with last week's fight.
+  { id: 'last', when: (L) => !!recent(L, 1)[0], q: (L) => {
+    const g = recent(L, 1)[0]; const opp = team(L, g.opp).name;
+    if (!g.played) return g.won ? `You sat out, and the team still beat ${opp}. How did that feel from the bench?` : `You sat out and ${opp} won. Would it have gone different with you in?`;
+    return g.won ? `You beat ${opp} last week${g.grade ? ` with a ${g.grade} grade` : ''}. What worked?` : `${opp} got you last week${g.grade ? ` (a ${g.grade} grade)` : ''}. What happened?`;
+  }, a: (L) => (recent(L, 1)[0].won
+    ? { confident: 'We were better. Simple as that.', humble: 'The game plan worked. Credit to the coaches.', fiery: 'They talked all week. We answered.', funny: 'I wore my lucky socks. Not washing them now.' }
+    : { confident: 'They caught us on an off night. Won\'t happen twice.', humble: 'They were better. We\'ll learn from it.', fiery: 'Run it back. Any time, any place.', funny: 'I blame the lighting. Very bright in there.' }) },
   { id: 'start', when: () => true, q: 'How do you feel about where the team is right now?',
     a: { confident: 'We\'re the best team in this league. Write it down.', humble: 'We\'ve got work to do. I\'m just trying to help any way I can.', fiery: 'Anybody who doubts us can come find out.', funny: 'I feel great. I had ramen for breakfast. Life is good.' } },
   { id: 'streak', when: (L) => recent(L).filter((g) => g.won).length >= 2, q: 'You\'ve been winning. Is this team for real?',
@@ -221,12 +229,13 @@ export const pressDue = (L) => L.phase === 'season' && L.week % R.MAG_EVERY === 
 function pressScene(L) {
   const qs = QUESTIONS.filter((x) => x.when(L));
   // The hottest topic leads; the second question is any other one that fits.
-  const first = qs.find((x) => ['mvp', 'rough', 'race', 'rival', 'contract', 'streak', 'slump', 'rumor', 'push'].includes(x.id)) || qs[0];
+  const first = qs.find((x) => x.id === 'last') || qs.find((x) => ['mvp', 'rough', 'race', 'rival', 'contract', 'streak', 'slump', 'rumor', 'push'].includes(x.id)) || qs[0];
   const rest = qs.filter((x) => x !== first);
-  const second = pick(rest.length ? rest : qs);
+  const hot = rest.filter((x) => ['mvp', 'rough', 'race', 'rival', 'contract', 'streak', 'slump', 'rumor', 'push'].includes(x.id));
+  const second = pick(hot.length ? hot : rest.length ? rest : qs);
   return { kind: 'press', title: 'PRESS CONFERENCE', who: { name: 'The AFL press room', icon: '🎤', role: `OSM issue drops after Week ${L.week}` },
     lines: ['Two questions. What you say ends up in the magazine. You\'ll see how it played when the issue drops.'],
-    questions: [first, second].map((x) => ({ id: x.id, q: typeof x.q === 'function' ? x.q(L) : x.q, options: Object.keys(TONES).map((t) => ({ id: t, label: x.a[t], tone: TONES[t] })) })) };
+    questions: [first, second].map((x) => ({ id: x.id, q: typeof x.q === 'function' ? x.q(L) : x.q, options: Object.keys(TONES).map((t) => ({ id: t, label: (typeof x.a === 'function' ? x.a(L) : x.a)[t], tone: TONES[t] })) })) };
 }
 export function answerPress(L, scene, tones) {
   const ctx = { wins: recent(L).filter((g) => g.won).length, losses: recent(L).filter((g) => !g.won).length, last: recent(L, 1)[0] || null, rival: nextRival(L) };

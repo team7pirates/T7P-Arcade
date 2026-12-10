@@ -14,7 +14,7 @@ export const QUICK_PER_DAY = 3;
 // What each tone does to a bond. Reply buttons use their own tone names too.
 export const TONE_BOND = {
   friendly: 3, funny: 3, hype: 3, humble: 2, respect: 2, sweet: 3, flirty: 3, later: 2,
-  accept: 3, focus: 2, loose: 2, date: 3, flirt: 3, neutral: 1,
+  accept: 3, focus: 2, loose: 2, date: 3, flirt: 3, neutral: 1, ask: 1,
   decline: -1, gloat: -2, hostile: -4, rude: -6,
 };
 export const LEVELS = [[80, 'Ride or die', '💎'], [60, 'Close', '💜'], [40, 'Friend', '🤝'], [20, 'Acquaintance', '👋'], [0, 'Stranger', '👤']];

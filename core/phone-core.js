@@ -13,6 +13,7 @@ export function thread(ph, who) {
   let t = ph.threads.find((x) => x.key === who.key);
   if (!t) { t = { key: who.key, name: who.name, cid: who.cid ?? null, icon: who.icon ?? null, kind: who.kind, msgs: [], pending: null, unread: 0 }; ph.threads.unshift(t); }
   else { ph.threads = [t, ...ph.threads.filter((x) => x !== t)]; if (who.icon) t.icon = who.icon; }
+  if (who.persona) t.persona = who.persona; // v0.61.0: a coach's personality, for AI replies
   return t;
 }
 // v0.60.0: the phone listens for new notifications, so the badge and the
