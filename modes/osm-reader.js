@@ -84,6 +84,7 @@ function magPages(m, photo = null) {
       fw.quiet.length ? h('p', { class: 'osm-body' }, h('b', {}, 'Went quiet after a loss: '), names(fw.quiet)) : null,
       folio(pages.length + 1)));
   }
+  if (m.extra) pages.push(...extraPages(m, page, folio, () => pages.length));
   pages.push(page('osm-back', h('p', { class: 'osm-section' }, 'AROUND THE AFL'),
     m.news.length ? h('ul', { class: 'osm-news' }, m.news.map((n) => h('li', {}, n.trophy ? trophy(n.trophy, 40, 'dy-trophy dy-news-trophy') : crest(team(n.team), 32),
       h('span', { class: 'dy-list-text' }, h('span', { class: 'label-spaced' }, n.kind), h('span', { class: 'heading' }, n.title))))) : h('p', { class: 'osm-intro' }, 'A quiet three weeks in the AFL.'),
@@ -91,6 +92,77 @@ function magPages(m, photo = null) {
     h('p', { class: 'osm-mast osm-mast-sm' }, 'OSM'),
     folio(pages.length + 1)));
   return pages;
+}
+
+// ---------- v0.62.0: more in the magazine (modes/osm-extra.js) ----------
+function extraPages(m, page, folio, count) {
+  const x = m.extra; const P = (pid) => L.players[pid]; const out = [];
+  const n = () => count() + out.length + 1;
+  const tm = (i) => (i != null ? team(i) : null);
+  const line = (s) => `${fmt(s.dmg)} dmg · ${s.ko} KO${s.ko === 1 ? '' : 's'} · ${s.w}-${s.l}`;
+  const who = (pid, teamI, sub) => { const p = P(pid); return p ? h('li', {}, pAvatar(p, 'md'), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, p.name), h('span', { class: 'caption muted' }, `${tm(teamI)?.abbr || ''}${sub ? ` · ${sub}` : ''}`))) : null; };
+  if (x.story && P(x.story.pid)) {
+    const p = P(x.story.pid); const t = tm(x.story.team);
+    out.push(page('osm-spot', t ? tinted(t, t, 'dy-arena osm-spot-bg') : null,
+      h('p', { class: 'osm-section' }, 'COVER STORY'),
+      h('h2', { class: 'osm-headline osm-headline-sm' }, p.name.toUpperCase()),
+      h('p', { class: 'osm-dek' }, `${x.story.role} · ${t ? t.name : 'Free agent'}${x.story.rec ? ` (${x.story.rec})` : ''} · Power ${x.story.power}`),
+      h('div', { class: 'osm-spot-star' }, h('div', { class: 'osm-potm-pic' }, pAvatar(p, 'card')),
+        h('div', {}, h('p', { class: 'osm-body' }, x.story.angle),
+          h('p', { class: 'osm-body' }, `${x.story.gp} games this season: ${line(x.story)}.${x.story.streak >= 3 ? ` The ${t.name} have won ${x.story.streak} straight.` : ''}`))),
+      folio(n())));
+  }
+  if (x.profile && P(x.profile.pid)) {
+    const p = P(x.profile.pid); const t = tm(x.profile.team);
+    const tag = { hot: 'THE HOTTEST HAND', rookie: 'ROOKIE TO WATCH', opponent: 'YOUR NEXT OPPONENT', yours: 'ONE OF YOURS', veteran: 'THE VETERAN' }[x.profile.kind] || 'PROFILE';
+    out.push(page('', h('p', { class: 'osm-section' }, `PLAYER PROFILE · ${tag}`),
+      h('div', { class: 'osm-spot-star' }, h('div', { class: 'osm-potm-pic' }, pAvatar(p, 'card')),
+        h('div', {}, h('p', { class: 'heading' }, p.name), h('p', { class: 'osm-dek' }, `${x.profile.role} · ${t ? t.name : ''} · Power ${x.profile.power} · season ${x.profile.seasons}`),
+          h('p', { class: 'osm-body' }, line(x.profile)))),
+      x.profile.qa.map(([q, a]) => h('div', {}, h('p', { class: 'osm-qhead' }, q.toUpperCase()), h('blockquote', { class: 'osm-quote' }, a, h('cite', {}, ` · ${p.name}`)))),
+      folio(n())));
+  }
+  if (x.rookies?.length || x.prospects?.length) {
+    out.push(page('', h('p', { class: 'osm-section' }, 'ROOKIE WATCH'),
+      h('p', { class: 'osm-intro' }, 'The best first-year cards in the league so far.'),
+      h('ul', { class: 'osm-awards' }, x.rookies.map((r) => who(r.pid, r.team, `${r.role} · Power ${r.power} · ${line(r)}`))),
+      x.prospects?.length ? [h('p', { class: 'osm-qhead' }, 'NEXT YEAR\'S CLASS: NAMES TO KNOW'),
+        h('ul', { class: 'osm-news' }, x.prospects.map((r) => { const p = P(r.pid); return p ? h('li', {}, h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, p.name), h('span', { class: 'caption gold' }, `${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)} · ${r.role} · ${r.series}`))) : null; }))] : null,
+      folio(n())));
+  }
+  if (x.leaders) {
+    const col = (label, list, unit) => h('div', { class: 'osm-leaders-col' }, h('p', { class: 'osm-qhead' }, label),
+      h('ol', { class: 'osm-power' }, list.map((r, i) => { const p = P(r.pid); return p ? h('li', {}, h('span', { class: 'osm-rank' }, String(i + 1)), pAvatar(p, 'sm'), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, p.name), h('span', { class: 'caption muted' }, tm(r.team)?.abbr || '')), h('span', { class: 'dy-num gold' }, `${fmt(r.v)}${unit}`)) : null; })));
+    out.push(page('', h('p', { class: 'osm-section' }, 'STAT LEADERS'),
+      col('DAMAGE', x.leaders.dmg, ''), col('KNOCKOUTS', x.leaders.ko, ' KO'), col('WINS', x.leaders.w, ' W'), folio(n())));
+  }
+  if (x.trades?.length || x.loans?.length || x.hurt?.length) {
+    out.push(page('', h('p', { class: 'osm-section' }, 'THE WIRE'),
+      h('p', { class: 'osm-qhead' }, 'TRADES'),
+      x.trades?.length ? h('ul', { class: 'osm-news' }, x.trades.map((r) => h('li', {}, crest(tm(r.a), 28), h('span', { class: 'dy-list-text' },
+        h('span', { class: 'heading' }, `${tm(r.a).abbr} get ${r.aGot.join(' + ') || 'picks'}`), h('span', { class: 'caption muted' }, `${tm(r.b).abbr} get ${r.bGot.join(' + ') || 'picks'}${r.picks ? ' · picks moved' : ''}`))))) : h('p', { class: 'osm-body' }, 'Quiet on the trade front.'),
+      h('p', { class: 'osm-qhead' }, 'LOANS'),
+      x.loans?.length ? h('ul', { class: 'osm-news' }, x.loans.map((r) => { const p = P(r.pid); return p ? h('li', {}, pAvatar(p, 'sm'), h('span', { class: 'dy-list-text' }, h('span', { class: 'heading' }, p.name), h('span', { class: 'caption muted' }, `${tm(r.from).abbr} → ${tm(r.to).abbr} · through Week ${r.until}`))) : null; })) : h('p', { class: 'osm-body' }, 'No new loans.'),
+      h('p', { class: 'osm-qhead' }, 'INJURY REPORT'),
+      x.hurt?.length ? h('ul', { class: 'osm-news' }, x.hurt.map((r) => who(r.pid, r.team, `out ${r.weeks} more week${r.weeks === 1 ? '' : 's'}`))) : h('p', { class: 'osm-body' }, 'Everybody\'s healthy. For now.'),
+      folio(n())));
+  }
+  if (x.hotseat?.length || x.rumors?.length) {
+    out.push(page('', h('p', { class: 'osm-section' }, 'COACH HOT SEAT'),
+      x.hotseat?.length ? h('ul', { class: 'osm-news' }, x.hotseat.map((r) => h('li', {}, crest(tm(r.team), 30), h('span', { class: 'dy-list-text' },
+        h('span', { class: 'heading' }, `${r.you ? `${r.coach} (you)` : `Coach ${r.coach}`} · ${tm(r.team).abbr}`),
+        h('span', { class: `caption ${r.level === 'HOT SEAT' ? 'loss' : 'gold'}` }, `${r.level} · ${r.w}-${r.l} · the front office wanted "${R.EXPECT_LABEL[r.stage].toLowerCase()}"${r.you ? '' : ` · ${r.type}`}`))))) : h('p', { class: 'osm-body' }, 'Every coach is safe. Somehow.'),
+      h('p', { class: 'osm-section' }, 'RUMOR MILL'),
+      h('p', { class: 'osm-intro' }, 'Heard it around the league. Some of it is even true.'),
+      h('ul', { class: 'osm-teasers' }, (x.rumors || []).map((r) => h('li', {}, r))),
+      folio(n())));
+  }
+  if (x.mail?.length) {
+    out.push(page('', h('p', { class: 'osm-section' }, 'FAN MAILBAG'),
+      x.mail.map((r) => h('div', { class: 'osm-mail' }, h('p', { class: 'osm-body' }, h('b', {}, r.q)), h('p', { class: 'caption muted' }, `— ${r.from}`), h('p', { class: 'osm-body' }, h('b', {}, 'OSM: '), r.a))),
+      folio(n())));
+  }
+  return out;
 }
 
 // The spotlight quote. Old v0.16.0 issues still waiting on a choice run the

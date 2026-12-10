@@ -318,6 +318,8 @@ export function cardsFor(L, g, lineups, approach) {
       if (gp.power) c.powerLevel = Math.min(99, c.powerLevel + gp.power);
       if (gp.aura) c.aura = Math.min(100, (c.aura || 50) + gp.aura);
       if (gp.clutch) c.clutch = Math.min(100, (c.clutch || 50) + gp.clutch);
+      // v0.62.0: film study (Berry shop): your special meter starts half full this week.
+      if (L.career.film?.k === trainKey(L)) c.startMeter = Math.max(c.startMeter || 0, FILM_METER);
       c.isMe = true;
     }
     return c;
@@ -417,21 +419,34 @@ export const TRAIN = {
   aura: { label: 'Aura', line: '+1 Aura.' },
   clutch: { label: 'Clutch', line: '+1 Clutch.' },
 };
+export const FILM_METER = 50; // v0.62.0: film study's head start (a normal head start is capped at 14)
 export const trainKey = (L) => `${L.season}:${R.gameWeek(L)}`;
 export const canTrain = (L) => (L.phase === 'season' || L.phase === 'playoffs') && L.career.trained !== trainKey(L) && me(L).injury <= 0;
 export function train(L, stat) {
   if (!canTrain(L)) return null;
   const p = me(L);
   let text;
-  const twice = focusStat(L) === stat;
+  // v0.62.0: a personal trainer (Berry shop) doubles this week's session too.
+  const trainer = L.career.trainer === trainKey(L);
+  const twice = focusStat(L) === stat || trainer;
   if (stat === 'power') {
     L.career.powerReps = (L.career.powerReps || 0) + (twice ? 2 : 1);
     if (L.career.powerReps % 2 === 0) { p.sp = (p.sp || 0) + 1; const n = R.spendPoints(p); text = n ? '+1 Power' : '+1 skill point (you are at your max)'; }
     else text = 'Halfway to your next Power point';
-    if (twice) text += ' (coach\'s focus: double)';
-  } else { const n = twice ? 2 : 1; p[stat] = Math.min(100, (p[stat] || 50) + n); text = `+${n} ${TRAIN[stat].label}${twice ? ' (coach\'s focus: double)' : ''}`; }
+    if (twice) text += trainer ? ' (personal trainer: double)' : ' (coach\'s focus: double)';
+  } else { const n = (focusStat(L) === stat ? 2 : 1) * (trainer ? 2 : 1); p[stat] = Math.min(100, (p[stat] || 50) + n); text = `+${n} ${TRAIN[stat].label}${trainer ? ' (personal trainer)' : twice ? ' (coach\'s focus: double)' : ''}`; }
   L.career.trained = trainKey(L);
   return text;
+}
+
+// v0.62.0: a recovery session instead of training: rest, ice, stretching.
+export const RECOVER = 25;
+export function recover(L) {
+  if (!canTrain(L)) return null;
+  const p = me(L); const before = p.fatigue || 0;
+  p.fatigue = Math.max(0, before - RECOVER);
+  L.career.trained = trainKey(L);
+  return `Stamina +${before - p.fatigue} (now ${100 - p.fatigue}).`;
 }
 
 // ---------- Season's end ----------

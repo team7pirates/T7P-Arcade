@@ -7,6 +7,7 @@
 // Aura comes from being seen: the OSM cover (+3), the OSM spotlight (+2)
 // and the Dojo's player to watch (+1). Hype stays with combat.
 
+import * as OX from './osm-extra.js';
 import * as R from './dynasty-rules.js';
 import * as PR from './dynasty-press.js';
 import './league-feed.js'; // v0.57.0: registers the league feed hooks
@@ -198,6 +199,7 @@ export function makeIssue(L) {
     feedWatch: R.hooks.feedWatch ? R.hooks.feedWatch(L, week) : null, // v0.57.0
     rivals: rivalryList(L).map((r) => ({ name: r.name, a: r.a, b: r.b, holder: r.holder?.team ?? null })),
     news: (L.news || []).filter((n) => n.week && n.week > week - R.MAG_EVERY && n.kind !== 'OSM').slice(0, 6).map((n) => ({ kind: n.kind, title: n.title, team: n.team, trophy: n.trophy || null })),
+    extra: (() => { try { return OX.buildExtra(L, week, cover); } catch (e) { console.error(e); return null; } })(), // v0.62.0: more in the magazine
     read: false,
   };
   L.mags.unshift(mag);

@@ -406,6 +406,12 @@ export function fightCard(league, p, ctx = {}) {
     id: p.cid, pid: p.pid, name: p.name, powerLevel: Math.min(99, effPower(league, p, ctx) + phoneBoost(league, p, 'power') + boost(league, p, 'power')), mainRole: p.role, secondRole: p.second,
     aura: Math.min(100, p.aura + boost(league, p, 'aura') + phoneBoost(league, p, 'aura')), clutch: Math.min(100, p.clutch + big * 8 + phoneBoost(league, p, 'clutch')), chaos: Math.min(100, p.chaos + boost(league, p, 'chaos') + phoneBoost(league, p, 'chaos')), franchise: p.franchise, portrait: p.portrait,
   };
+  // v0.62.0: Berry shop: the film room (+2 Clutch) and an assistant coach (+1 Power, all season).
+  const u = league.user;
+  if (u && p.team === u.team) {
+    if (u.facilities?.film) card.clutch = Math.min(100, card.clutch + 2);
+    if (u.assistant?.season === league.season) card.powerLevel = Math.min(99, card.powerLevel + 1);
+  }
   if (ctx.crowdMeter) card.startMeter = Math.min(100, (card.startMeter || 0) + ctx.crowdMeter);
   if (ctx.roadPower) card.powerLevel = Math.max(1, card.powerLevel - ctx.roadPower);
   const out = ctx.style ? applyStyle(card, ctx.style, ctx.counter) : card;
@@ -704,6 +710,8 @@ export function endWeek(league) {
     if (league.user && p.team === league.user.team && focus === 'rest') rec += 8;
     p.fatigue = Math.max(0, p.fatigue - rec);
     if (p.injury > 0 && !p.injuredNow) { p.injury -= 1; if (p.injury === 0) p.fatigue = Math.min(p.fatigue, 30); }
+    // v0.62.0: the medical room (Berry shop) heals your cards faster: an extra week off half the time.
+    if (p.injury > 0 && !p.injuredNow && league.user?.facilities?.medical && p.team === league.user.team && rand() < 0.5) { p.injury -= 1; if (p.injury === 0) p.fatigue = Math.min(p.fatigue, 30); }
     p.injuredNow = false;
   }
   league.news = weekNews(league, games).concat(league.news).slice(0, 30);
@@ -762,6 +770,7 @@ export function teamPoints(league, team) {
 // stays under each card's max; a card already at its max gets +1 Aura instead.
 export const TRAIN_STATS = ['power', 'aura', 'clutch'];
 export const TRAIN_CARDS = 3;
+export const trainCards = (league) => TRAIN_CARDS + (league.user?.facilities?.gym ? 1 : 0); // v0.62.0: the Berry shop gym adds a card
 export const trainKey = (league) => `${league.season}:${gameWeek(league)}`;
 export const canTrain = (league) => !!league.user && (league.phase === 'season' || league.phase === 'playoffs') && league.user.trained !== trainKey(league);
 // v0.60.0: you can pick the stat and the cards ({ stat, pids }); anything
@@ -772,8 +781,8 @@ export function trainWeek(league, rand = Math.random, choice = {}) {
   const pool = trainPool(league);
   const stat = TRAIN_STATS.includes(choice.stat) ? choice.stat : TRAIN_STATS[Math.floor(rand() * TRAIN_STATS.length)];
   const picked = [];
-  for (const pid of choice.pids || []) { const k = pool.findIndex((p) => p.pid === pid); if (k >= 0 && picked.length < TRAIN_CARDS) picked.push(pool.splice(k, 1)[0]); }
-  while (picked.length < TRAIN_CARDS && pool.length) picked.push(pool.splice(Math.floor(rand() * pool.length), 1)[0]);
+  for (const pid of choice.pids || []) { const k = pool.findIndex((p) => p.pid === pid); if (k >= 0 && picked.length < trainCards(league)) picked.push(pool.splice(k, 1)[0]); }
+  while (picked.length < trainCards(league) && pool.length) picked.push(pool.splice(Math.floor(rand() * pool.length), 1)[0]);
   const out = picked.map((p) => {
     let st = stat;
     if (st === 'power' && p.power >= maxOf(p)) st = 'aura';

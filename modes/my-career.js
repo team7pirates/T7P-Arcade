@@ -37,6 +37,9 @@ import { createPhone } from '../core/phone-ui.js';
 import { originalsGrid, faceTabs } from '../core/face-grid.js';
 import { panelClip, burst } from '../core/motion-art.js';
 import * as G from './career-gear.js';
+import * as B from '../core/berries.js';
+import * as BS from './berry-shop.js';
+import * as BU from './berry-ui.js';
 import * as CT from './coach-types.js';
 import * as OSM from './osm-reader.js';
 import * as V from './career-voice.js';
@@ -296,14 +299,14 @@ export async function render() {
     return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, '📖 STORYLINES'), h('ul', { class: 'dy-cal-soon-list' }, lines.map((x) => h('li', {}, x))));
   }
   // v0.52.0: the binder. A sale here pays cash (small, so playing well beats selling cards).
-  const cardCash = (c) => Math.round(CARDS.value(c) * 0.2 * R.capScale() * 10) / 10;
+  const cardBerries = (c) => Math.max(5, Math.round(CARDS.value(c) * 15)); // v0.62.0: Common 15, Rare 45, Legendary 120
   async function openCards() {
     if (CD.pending(L)) { await CD.collect(L); await save(); }
     CV.openBinder({
       sellNote: 'Selling a card here pays cash into your career earnings. Keep your first copy; sell the extras.',
       canSell: () => ({ ok: true }),
-      sellLabel: (c) => `+${cardCash(c)} cash`,
-      onSell: async (c) => { const v = cardCash(c); L.career.earnings = Math.round(((L.career.earnings || 0) + v) * 10) / 10; await save(); return `Sold for ${v}.`; },
+      sellLabel: (c) => `+${cardBerries(c)} Berries`, // v0.62.0: card sales pay Berries (was cash)
+      onSell: async (c) => { const v = cardBerries(c); await B.earn(v, 'Card sale'); return `Sold for ${v} Berries.`; },
       onClose: () => draw(),
     });
   }
@@ -545,6 +548,7 @@ export async function render() {
       h('div', { class: 'osm-spot-star' }, h('div', { class: 'osm-potm-pic' }, face(p, 'card')),
         h('div', {}, h('p', { class: 'osm-dek' }, `${p.role} · ${t.name} · Power ${p.power}`),
           st ? h('p', { class: 'osm-body' }, `${st.gp} game${st.gp === 1 ? '' : 's'} · ${st.w}-${st.l} · ${Math.round(st.dmg).toLocaleString()} damage · ${st.ko} KO${st.ko === 1 ? '' : 's'}`) : null)),
+      (() => { const ch = L.career.charity; return ch && ch.season === m.season && !m.preseason && !m.playoff && ch.week > m.week - R.MAG_EVERY && ch.week <= m.week + 1 ? h('p', { class: 'osm-body gold' }, `Off the floor: ${p.name} ran a youth clinic for local kids this month. The coaches noticed.`) : null; })(), // v0.62.0: charity event
       ran ? ran.answers.map((a) => h('div', {}, h('p', { class: 'osm-qhead' }, a.q.toUpperCase()), h('blockquote', { class: 'osm-quote' }, a.text, h('cite', {}, ` · ${p.name}`)))) : h('p', { class: 'osm-body' }, 'No press conference in this issue.'),
       h('p', { class: 'osm-folio' }, `OSM · SEASON ${m.season} · YOUR PAGE`));
   }
@@ -678,11 +682,18 @@ export async function render() {
       starts && p.injury <= 0 ? h('div', { class: 'mc-approach' }, Object.entries(C.APPROACHES).map(([k, a]) => sayBtn(V.APPROACH_SAY[k], `${a.label}: ${a.line}`, async () => { L.career.approach = k; await save(); drawHub(); }, ap === k))) : null,
       starts && p.injury <= 0 ? h('button', { class: 'btn btn-primary btn-wide', onClick: () => fight(g) }, V.FIGHT) : h('button', { class: 'btn btn-primary btn-wide', onClick: async () => { const e = C.simMyWeek(L); if (e) { CP.afterGame(L, e); const sm = ST.afterGame(L, e); if (sm.length) setTimeout(() => toast(sm.join(' ')), 900); } await save(); recap(e, g); } }, p.injury > 0 ? V.SIM_HURT : V.SIM_BENCH));
   }
+  // v0.62.0: the Berry shop.
+  function careerShop() {
+    return BU.shopPanel({ title: 'THE BERRY SHOP', intro: 'Spend Berries on your career. They come from your wins, big nights and titles, in any mode.', items: BS.CAREER_ITEMS, L,
+      after: async () => { await save(); } });
+  }
   function trainPanel() {
     if (!C.canTrain(L)) return h('p', { class: 'dy-boost is-train' }, P().injury > 0 ? '🩹 No training while you\'re hurt.' : '🏋️ You trained this week.');
     return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'THE GYM'),
-      h('p', { class: 'caption muted' }, 'One session a week. What are you working on?'),
-      h('div', { class: 'mc-train' }, Object.entries(C.TRAIN).map(([k, x]) => sayBtn(V.TRAIN_SAY[k], `${x.label}: ${x.line}`, async () => { const r = C.train(L, k); sfx.play('correct'); await save(); toast(`Training: ${r}.`); drawHub(); }))));
+      h('p', { class: 'caption muted' }, `One session a week. What are you working on?${L.career.trainer === C.trainKey(L) ? ' Your personal trainer is here: it counts double.' : ''}`),
+      h('div', { class: 'mc-train' }, Object.entries(C.TRAIN).map(([k, x]) => sayBtn(V.TRAIN_SAY[k], `${x.label}: ${x.line}`, async () => { const r = C.train(L, k); sfx.play('correct'); await save(); toast(`Training: ${r}.`); drawHub(); }))),
+      // v0.62.0: rest instead of lifting.
+      h('div', { class: 'mc-train' }, sayBtn('Recovery day: ice bath, stretching, sleep.', `Rest instead of training: +${C.RECOVER} stamina (you're at ${100 - (P().fatigue || 0)}).`, async () => { const r = C.recover(L); if (!r) return; sfx.play('correct'); await save(); toast(`Recovery: ${r}`); drawHub(); })));
   }
   function talkPanel() {
     const t = C.myTeam(L);
@@ -750,21 +761,39 @@ export async function render() {
       h('ul', { class: 'dy-list' }, ps.map((q) => h('li', { class: q.me ? 'is-you' : '' }, face(q, 'sm'),
         h('span', { class: 'dy-list-text' }, h('span', {}, `${five.has(q.pid) ? '★ ' : ''}${q.name}`), h('span', { class: `caption ${ROLE_CLASS(q.role)}` }, `${q.role} · ${q.power}${q.injury ? ` · OUT ${q.injury} wk` : ''}`))))));
   }
+  // v0.62.0: look at any team: record, coach, roster, and where you'd fit.
+  function teamSheet(ti) {
+    const t = team(ti); const p = P();
+    const ps = t.roster.map((pid) => L.players[pid]).filter(Boolean).sort((a, b) => b.power - a.power);
+    const ahead = ps.filter((x) => x.pid !== p.pid && x.role === p.role && x.power > p.power).length;
+    const same = ps.filter((x) => x.pid !== p.pid && x.role === p.role).length;
+    const five = new Set(R.aiStarters(L, t).map((x) => x.pid));
+    sheet({ title: t.name.toUpperCase(), wide: true, content: h('div', { class: 'mc-teamview' },
+      h('div', { class: 'mc-me-row' }, crest(t, 56), h('span', { class: 'dy-list-text' },
+        h('span', { class: 'heading' }, `${t.w}-${t.l} this season${t.lastW != null ? ` · ${t.lastW}-${t.lastL} last season` : ''}`),
+        h('span', { class: 'caption muted' }, `${R.STAGE_LABEL[t.stage]} · Coach ${t.coachName} (${CT.typeOf(t).icon} ${CT.label(t)}) · ${t.arena}`))),
+      p.team === ti ? null : h('p', { class: `caption ${ahead === 0 ? 'win' : ahead >= 2 ? 'loss' : 'gold'}` },
+        same === 0 ? `They have no ${p.role}. You'd walk right into the lineup.` : ahead === 0 ? `At ${p.role}: you'd be the best of their ${same + 1}.` : `At ${p.role}: ${ahead} of their ${same} ${ahead === 1 ? 'has' : 'have'} more Power than you (${p.power}).`),
+      h('ul', { class: 'dy-mini-roster' }, ps.map((x) => h('li', { class: x.role === p.role ? 'is-role' : '' }, face(x, 'sm'), h('span', {}, `${x.name}${x.pid === p.pid ? ' (you)' : ''}`),
+        h('span', { class: 'caption muted' }, `${x.role}${five.has(x.pid) ? ' ★' : ''}`), h('span', { class: 'dy-num' }, String(x.power))))),
+      h('p', { class: 'caption muted' }, '★ = the coach\'s five right now. Gold outline = your role.')) });
+  }
   function leaguePanel() {
     const t = C.myTeam(L);
-    const rows = R.standings(L).slice(0, 12);
+    const rows = R.standings(L); // v0.62.0: every team, so you can look at any roster
     return h('section', { class: 'dy-panel' }, h('h2', { class: 'dy-h' }, 'STANDINGS'),
-      h('ol', { class: 'dy-seeds' }, rows.map((x, k) => h('li', { class: x.i === t.i ? 'is-you' : '' }, h('span', { class: 'dy-seed-n' }, String(k + 1)), crest(x, 24), h('span', { class: 'dy-seed-name' }, x.name, h('span', { class: 'caption muted' }, ` ${x.w}-${x.l}`))))),
-      R.standings(L).findIndex((x) => x.i === t.i) >= 12 ? h('p', { class: 'caption muted' }, `${t.name}: ${R.standings(L).findIndex((x) => x.i === t.i) + 1}th`) : null);
+      h('p', { class: 'caption muted' }, 'Tap a team to see its roster.'),
+      h('ol', { class: 'dy-seeds' }, rows.map((x, k) => h('li', { class: `${x.i === t.i ? 'is-you' : ''} is-tap`, role: 'button', tabindex: '0', onClick: () => teamSheet(x.i), onKeydown: (e) => { if (e.key === 'Enter') teamSheet(x.i); } }, h('span', { class: 'dy-seed-n' }, String(k + 1)), crest(x, 24), h('span', { class: 'dy-seed-name' }, x.name, h('span', { class: 'caption muted' }, ` ${x.w}-${x.l}`))))),
+      null);
   }
   function drawHub() {
-    const tabs = [['week', 'THIS WEEK'], ['team', 'MY TEAM'], ['league', 'LEAGUE'], ['osm', unreadMag() ? 'OSM •' : 'OSM'], ['career', 'CAREER'], ['calendar', 'CALENDAR'], ['locker', G.newlyUnlocked(L).length ? 'LOCKER •' : 'LOCKER']];
+    const tabs = [['week', 'THIS WEEK'], ['team', 'MY TEAM'], ['league', 'LEAGUE'], ['osm', unreadMag() ? 'OSM •' : 'OSM'], ['career', 'CAREER'], ['calendar', 'CALENDAR'], ['locker', G.newlyUnlocked(L).length ? 'LOCKER •' : 'LOCKER'], ['shop', 'SHOP']];
     const fresh = G.newlyUnlocked(L);
     if (fresh.length && !gearToasted && tab !== 'locker') { gearToasted = true; toast(`New gear in your Locker: ${fresh.map((g) => g.name).join(', ')}.`); }
     fill(root, header(`Season ${P().career}`, () => drawFiles()), h('div', { class: 'dy-content' },
       meCard(),
       h('div', { class: 'dy-tabs', role: 'tablist' }, tabs.map(([k, l]) => h('button', { class: `dy-tab${tab === k ? ' is-on' : ''}`, role: 'tab', 'aria-selected': String(tab === k), onClick: () => { tab = k; drawHub(); } }, l))),
-      tab === 'osm' ? osmPanel() : tab === 'week' ? [magBanner(), summerLine(), potwLine(), storyPanel(), loanPanel(), trainPanel(), nextPanel(), talkPanel(), tradePanel(), logPanel()] : tab === 'team' ? teamPanel() : tab === 'career' ? [agentPanel(), ...careerPanel()] : tab === 'calendar' ? [CALU.comingUpPanel(L, C.myTeam(L).i), CALU.calendarView(L, C.myTeam(L).i, { career: true })] : tab === 'locker' ? lockerPanel() : leaguePanel()));
+      tab === 'shop' ? careerShop() : tab === 'osm' ? osmPanel() : tab === 'week' ? [magBanner(), summerLine(), potwLine(), storyPanel(), loanPanel(), trainPanel(), nextPanel(), talkPanel(), tradePanel(), logPanel()] : tab === 'team' ? teamPanel() : tab === 'career' ? [agentPanel(), ...careerPanel()] : tab === 'calendar' ? [CALU.comingUpPanel(L, C.myTeam(L).i), CALU.calendarView(L, C.myTeam(L).i, { career: true })] : tab === 'locker' ? lockerPanel() : leaguePanel()));
   }
 
   // ---------- Fight ----------
@@ -788,6 +817,9 @@ export async function render() {
         const r = home ? res : flip(res);
         const e = C.finishGame(L, g, lu, ap, r);
         CP.afterGame(L, e);
+        { let n = BS.careerPay(L, e); // v0.62.0: Berries for the fight (and a title)
+          if (L.playoffs?.champion === C.myTeam(L)?.i && L.career.berryTitle !== L.season) { L.career.berryTitle = L.season; n += BS.TITLE_PAY; }
+          B.earn(n, 'My Career fight').then(() => setTimeout(() => toast(`+${n} Berries`), 1600)); }
         const sm = ST.afterGame(L, e); if (sm.length) setTimeout(() => toast(sm.join(' ')), 900);
         await save();
         after.hidden = false;
@@ -821,7 +853,7 @@ export async function render() {
         o.hometown ? h('span', { class: 'caption gold' }, 'Less money, but coming home means +3 Aura and +3 Hype.') : null,
         h('span', { class: 'caption' }, `${o.per} a season × ${o.years} = ${Math.round(o.per * o.years * 10) / 10}`),
         h('span', { class: 'caption muted' }, `${R.STAGE_LABEL[o.stage || t.stage]} · last season ${t.lastW ?? t.w}-${t.lastL ?? t.l} · you'd be: ${o.role}`)),
-      h('button', { class: 'btn btn-primary btn-sm', onClick: onPick }, label));
+      h('div', { class: 'btn-col' }, h('button', { class: 'btn btn-secondary btn-sm', onClick: () => teamSheet(o.team) }, 'View team'), h('button', { class: 'btn btn-primary btn-sm', onClick: onPick }, label)));
   }
   function drawResign() {
     const p = P(); const o = L.career.off.offer; const t = team(o.team);

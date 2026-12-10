@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.62.0",
+      "date": "2026-12-10",
+      "title": "Berries",
+      "items": [
+        "Berries: one wallet for the whole arcade. Earn them with wins, big nights, playoff wins and titles in My Career and Dynasty, and by selling cards in My Career. Spend them in either mode.",
+        "My Career SHOP tab: a personal trainer (this week's gym session counts double), film study (your special meter starts half full in this week's fight, plus a scouting note on the other team), a fan meet-up (+4 Hype, new followers) and a charity event (coach trust +4, +1 Aura, and OSM writes about it).",
+        "Dynasty Berry shop in the Front Office: build a gym (train 4 cards a week), a medical room (injuries heal faster) and a film room (+2 Clutch in every fight); scouting trips, fan events, and one assistant coach a season.",
+        "My Career: a recovery day instead of training, for +25 stamina.",
+        "My Career: tap any team in the standings to see its roster, coach and where you'd fit. Contract offers have a View team button too.",
+        "OSM has more in every issue: Cover Story, Player Profile (a different player each issue, from anywhere in the league), Rookie Watch, Stat Leaders, The Wire (trades, loans, injuries), Coach Hot Seat, Rumor Mill and the Fan Mailbag."
+      ]
+    },
+    {
       "version": "0.61.0",
       "date": "2026-12-10",
       "title": "Talk back",

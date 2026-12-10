@@ -2454,3 +2454,17 @@ body:has(.ph-open:not([hidden])) .dy-wrap, body:has(.ph-open:not([hidden])) .ff-
 .ph-send-wide { border: 0; border-radius: 999px; padding: 10px 14px; font-weight: 700; background: #1d9bf0; color: #fff; cursor: pointer; }
 .ph-send-wide[disabled] { opacity: .45; cursor: default; }
 .dy-finder .dy-chips { margin-bottom: 8px; }
+/* v0.62.0: Berries */
+.berry-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; background: rgba(229, 57, 119, .14); border: 1px solid rgba(229, 57, 119, .45); font-weight: 700; font-variant-numeric: tabular-nums; }
+.berry-price { display: inline-flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
+.berry-icon { flex: none; }
+.berry-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.berry-items li { display: flex; align-items: center; gap: 10px; }
+.berry-items li.is-off { opacity: .6; }
+.berry-ico { font-size: 1.4rem; width: 32px; text-align: center; }
+.mc-teamview .dy-mini-roster li.is-role { outline: 1px solid var(--brand-gold, #f5c451); border-radius: 8px; }
+.dy-seeds li.is-tap { cursor: pointer; }
+.dy-seeds li.is-tap:hover, .dy-seeds li.is-tap:focus-visible { background: rgba(255,255,255,.05); }
+.btn-col { display: flex; flex-direction: column; gap: 6px; }
+.osm-leaders-col { margin-bottom: 8px; }
+.osm-mail { padding: 8px 0; border-bottom: 1px dashed rgba(255,255,255,.12); }

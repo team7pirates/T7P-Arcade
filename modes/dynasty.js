@@ -27,6 +27,9 @@ import * as WK from './dynasty-weekly.js';
 import * as MAP from './dynasty-map.js';
 import { sfx } from '../core/sfx.js';
 import * as DP from './dynasty-phone.js';
+import * as B from '../core/berries.js';
+import * as BS from './berry-shop.js';
+import * as BU from './berry-ui.js';
 import * as LF from './league-feed.js';
 import * as CT from './coach-types.js';
 import * as T from './dynasty-tamper.js';
@@ -1048,10 +1051,11 @@ export async function render() {
     if (L.phase === 'offseason') {
       parts.unshift(h('section', { class: 'dy-panel' }, h('p', { class: 'label-spaced gold' }, 'THE OFF-SEASON'), offSteps(),
         h('button', { class: 'btn btn-primary btn-wide', onClick: drawOff }, `Continue: ${O.OFF_LABEL[L.off.step]}`)));
+      parts.push(dynastyShop());
       if (O.tradeOpen(L)) parts.push(finderPanel(), tradePanel());
       else parts.push(h('p', { class: 'caption muted' }, O.tradeClosedWhy(L)));
     } else if (L.phase === 'season') {
-      parts.push(finderPanel(), tradePanel(), loansPanel(), pickupPanel());
+      parts.push(dynastyShop(), finderPanel(), tradePanel(), loansPanel(), pickupPanel());
     } else {
       parts.push(h('p', { class: 'caption muted' }, O.tradeClosedWhy(L)));
     }
@@ -1061,6 +1065,13 @@ export async function render() {
   // v0.61.0: the trade finder. Pick a role you need or a card to shop; it
   // lists deals the other side would take right now. Load one into the
   // builder below to look it over before you propose.
+  // v0.62.0: the Berry shop (facilities, scouting, fan events, an assistant coach).
+  function dynastyShop() {
+    const f = L.user.facilities || {};
+    const built = [f.gym && 'gym', f.medical && 'medical room', f.film && 'film room'].filter(Boolean);
+    return BU.shopPanel({ title: 'THE BERRY SHOP', intro: `Facilities stay with this franchise for good.${built.length ? ` Built: ${built.join(', ')}.` : ''}${L.user.assistant?.season === L.season ? ' Your assistant coach is on staff this season.' : ''}`,
+      items: BS.DYNASTY_ITEMS, L, after: async (r) => { if (r?.boost) DP.addBoost(L, r.boost, 1); await save(); } });
+  }
   function finderPanel() {
     const t = me();
     const run = () => { finder.deals = O.findTrades(L, { need: finder.need, shop: finder.shop }); drawOffice(); };
@@ -2327,10 +2338,10 @@ export async function render() {
       toast(`Training: ${r.out.map((x) => `${x.name} +1 ${STAT[x.stat]}`).join(' · ')}`); drawHub();
     };
     const draw = () => fill(box,
-      h('p', { class: 'caption muted' }, `Pick a stat and up to ${R.TRAIN_CARDS} cards. Empty spots are filled at random. A card at his Power max gets Aura instead.`),
+      h('p', { class: 'caption muted' }, `Pick a stat and up to ${R.trainCards(L)} cards. Empty spots are filled at random. A card at his Power max gets Aura instead.`),
       h('div', { class: 'btn-row' }, R.TRAIN_STATS.map((k) => h('button', { class: `btn btn-sm ${stat === k ? 'btn-primary' : 'btn-secondary'}`, 'aria-pressed': stat === k ? 'true' : 'false', onClick: () => { stat = k; draw(); } }, STAT[k]))),
       h('ul', { class: 'dy-mini-roster' }, pool.map((p) => h('li', {},
-        h('button', { class: `btn btn-sm ${chosen.has(p.pid) ? 'btn-primary' : 'btn-secondary'}`, 'aria-pressed': chosen.has(p.pid) ? 'true' : 'false', disabled: !chosen.has(p.pid) && chosen.size >= R.TRAIN_CARDS, onClick: () => { if (chosen.has(p.pid)) chosen.delete(p.pid); else chosen.add(p.pid); draw(); } }, chosen.has(p.pid) ? '✓' : '+'),
+        h('button', { class: `btn btn-sm ${chosen.has(p.pid) ? 'btn-primary' : 'btn-secondary'}`, 'aria-pressed': chosen.has(p.pid) ? 'true' : 'false', disabled: !chosen.has(p.pid) && chosen.size >= R.trainCards(L), onClick: () => { if (chosen.has(p.pid)) chosen.delete(p.pid); else chosen.add(p.pid); draw(); } }, chosen.has(p.pid) ? '✓' : '+'),
         pAvatar(p), h('span', {}, p.name), h('span', { class: `caption ${ROLE_CLASS(p.role)}` }, p.role),
         h('span', { class: 'dy-num' }, `${STAT[stat].slice(0, 3).toUpperCase()} ${stat === 'power' ? p.power : p[stat] || 0}`)))),
       h('div', { class: 'btn-row' },
@@ -2650,6 +2661,14 @@ export async function render() {
   function drawRecap(rc) {
     fightView = null;
     setTimeout(() => phone.ping(), 500);
+    // v0.62.0: Berries for the game (once per game), and a title.
+    { const k = `${L.season}:${rc.kind}:${rc.week ?? R.roundLabel(L.playoffs || {}, rc.g)}:${rc.g.home}-${rc.g.away}`;
+      if (L.user.berryKey !== k) {
+        L.user.berryKey = k;
+        let n = BS.dynastyPay(L, rc.won, rc.kind === 'playoff');
+        if (L.playoffs?.champion === L.user.team && L.user.berryTitle !== L.season) { L.user.berryTitle = L.season; n += BS.TITLE_PAY; }
+        B.earn(n, 'Dynasty game').then(() => setTimeout(() => toast(`+${n} Berries`), 1200)); save();
+      } }
     const g = rc.g; const r = g.result; const userHome = g.home === L.user.team;
     const opp = team(userHome ? g.away : g.home);
     const s = userHome ? r.score : [r.score[1], r.score[0]];
