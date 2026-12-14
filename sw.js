@@ -5,7 +5,7 @@
 // RELEASING AN UPDATE: bump CACHE_VERSION (and APP_VERSION in core/version.js)
 // to the same number, and add any new files to APP_FILES.
 
-const CACHE_VERSION = '0.63.0';
+const CACHE_VERSION = '0.64.0';
 const APP_CACHE = `t7p-app-${CACHE_VERSION}`;
 const ART_CACHE = 't7p-art'; // portraits, models and music: kept across versions
 // Art that was replaced under the same file names. Each entry clears that
@@ -37,6 +37,7 @@ const APP_FILES = [
   'styles/base.css',
   'styles/screens.css',
   'styles/modes.css',
+  'styles/themes.css',
   'core/app.js',
   'core/ui-scale.js',
   'core/sfx.js',
@@ -61,6 +62,7 @@ const APP_FILES = [
   'core/card.js',
   'core/combat.js',
   'core/overall.js',
+  'core/themes.js',
   'core/elements.js',
   'core/save-code.js',
   'core/battle-view.js',
@@ -149,6 +151,14 @@ const APP_FILES = [
   'fonts/inter-500.woff2',
   'fonts/inter-600.woff2',
   'fonts/inter-600-italic.woff2',
+  'fonts/bangers-400.woff2',
+  'fonts/permanent-marker-400.woff2',
+  'fonts/cinzel-700.woff2',
+  'fonts/cinzel-900.woff2',
+  'fonts/pixelify-600.woff2',
+  'fonts/pixelify-700.woff2',
+  'fonts/orbitron-700.woff2',
+  'fonts/orbitron-900.woff2',
   'icons/mascot.webp',
   'icons/badge.webp',
   'icons/favicon-64.png',

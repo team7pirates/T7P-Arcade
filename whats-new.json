@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "version": "0.64.0",
+      "date": "2026-12-13",
+      "title": "Looks",
+      "items": [
+        "Looks: six ways to paint the whole arcade, picked in Settings. Each one changes the colors, the headline font, the background and the panels. Nothing moves; only the paint changes.",
+        "Manga Ink is the new default: black ink, white paper, one red moon. Classic (the old purple and gold) is free too.",
+        "Graffiti (600 Berries), Retro Arcade (600), Neon Cyber (800) and Gold Premium (1,200): buy once, use in every mode.",
+        "Every look comes with its own fight arena behind card fights (or pick any arena you own, or none) and a phone wallpaper.",
+        "Berries from every mode: Grids, Gauntlet, Tier Target, Blind Tier List, Brawl and Forbidden Fusion now pay 12 Berries per pack point, so any mode can save up for a look."
+      ]
+    },
+    {
       "version": "0.63.0",
       "date": "2026-12-10",
       "title": "Overall and the new turn order",
