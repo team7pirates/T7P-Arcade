@@ -9,6 +9,7 @@ import * as CARDS from './cards.js';
 import { characters } from './characters.js';
 import { toast } from './ui.js';
 import { ovr } from './overall.js';
+import * as BER from './berries.js';
 
 export const PACK_POINTS = 6;
 export const FOIL_CHANCE = 0.08;
@@ -36,6 +37,11 @@ export function basePack(rand = Math.random) {
 }
 
 // Add points from a finished game. Returns { points, packs } (packs earned now).
+// v0.64.0: every pack point from these modes also pays Berries, so any mode
+// can save up for a look. 12 a point: a Grids or Tier Target game pays 12–36,
+// a Brawl tournament 12–48, a Forbidden Fusion climb 12–60 (a Dynasty or
+// My Career game pays 4–45 on its own, see modes/berry-shop.js).
+export const BERRIES_PER_POINT = 12;
 export async function earn(modeName, pts, extra = {}) {
   pts = Math.max(0, Math.round(pts));
   if (!pts) return null;
@@ -47,6 +53,8 @@ export async function earn(modeName, pts, extra = {}) {
     CARDS.addPack(b, { mode: modeName, label: `${modeName} · Series 1`, cards: extra.cards ? extra.cards() : basePack() });
   }
   await CARDS.save(b);
-  if (!extra.quiet) setTimeout(() => toast(packs ? `🃏 New pack! Open it from Cards on the main menu.` : `🃏 +${pts} pack point${pts === 1 ? '' : 's'} (${b.qp}/${PACK_POINTS})`), 600);
-  return { points: b.qp, packs, added: pts };
+  const berries = pts * BERRIES_PER_POINT;
+  await BER.earn(berries, modeName).catch(() => null);
+  if (!extra.quiet) setTimeout(() => toast(`${packs ? '🃏 New pack! Open it from Cards on the main menu.' : `🃏 +${pts} pack point${pts === 1 ? '' : 's'} (${b.qp}/${PACK_POINTS})`} · +${berries} Berries`), 600);
+  return { points: b.qp, packs, added: pts, berries };
 }

@@ -15,12 +15,16 @@ import { playtime, fmtTime } from '../playtime.js';
 import { MODES } from '../modes.js';
 import { go } from '../router.js';
 import * as SC from '../save-code.js';
+import * as LOOKS from '../themes.js';
+import * as BER from '../berries.js';
 
 export function renderSettings() {
   const s = settings.value;
 
   return h('section', { class: 'screen page' },
     pageHeader('SETTINGS'),
+
+    looksGroup(),
 
     group('Sound',
       slider('Music volume', 'musicVolume', s.musicVolume),
@@ -78,6 +82,47 @@ export function renderSettings() {
     group('Reset',
       h('button', { class: 'btn btn-secondary', onClick: resetSettings }, 'Reset settings to default'),
     ),
+  );
+}
+
+// ---------- v0.64.0: looks ----------
+// Manga and Classic are free; the others cost Berries once and then work in
+// every mode. Tapping a look you own switches to it; tapping one you don't
+// asks to buy it.
+function looksGroup() {
+  const s = settings.value;
+  const cur = LOOKS.activeTheme(s.theme);
+  const wallet = h('span', { class: 'look-wallet' }, BER.berryIcon(18), `${BER.fmt(BER.balance())} Berries`);
+  const card = (t) => {
+    const owned = LOOKS.owns(t.id);
+    const on = t.id === cur;
+    const tag = on ? 'Using' : owned ? (t.price ? 'Owned' : 'Free') : null;
+    return h('button', { class: `look-card${on ? ' is-on' : ''}`, 'aria-pressed': String(on), 'aria-label': `${t.name}${on ? ', in use' : owned ? '' : `, ${t.price} Berries`}`, onClick: () => pick(t) },
+      LOOKS.hasArt(t.id) ? h('img', { class: 'look-thumb', src: LOOKS.artUrl(t.id, 'thumb'), alt: '', loading: 'lazy' }) : h('span', { class: 'look-classic', 'aria-hidden': 'true' }, 'T7P'),
+      h('span', { class: 'look-tag' }, tag || [BER.berryIcon(14), String(t.price)]),
+      h('span', { class: 'look-name' }, t.name),
+      h('span', { class: 'look-swatch', 'aria-hidden': 'true' }, t.swatch.map((c) => h('i', { style: `background:${c}` }))),
+      h('span', { class: 'caption muted look-blurb' }, t.blurb));
+  };
+  const pick = async (t) => {
+    if (!LOOKS.owns(t.id)) {
+      if (!BER.canAfford(t.price)) { toast(`${t.name} costs ${t.price} Berries. You have ${BER.fmt(BER.balance())}. Earn them in any mode.`); return; }
+      const ok = await confirmSheet({ title: `Buy ${t.name}?`, message: `${t.price} Berries, once. You get the look, its fight arena and its phone wallpaper, in every mode.`, confirmLabel: `Buy for ${t.price}` });
+      if (!ok) return;
+      const r = await LOOKS.buy(t.id);
+      if (r === 'short') { toast('Not enough Berries.'); return; }
+      toast(`${t.name} is yours.`);
+    }
+    await settings.update({ theme: t.id });
+    refresh();
+  };
+  const arenaOpts = [['theme', 'Match my look'], ...LOOKS.THEMES.filter((t) => LOOKS.hasArt(t.id) && LOOKS.owns(t.id)).map((t) => [t.id, t.name]), ['none', 'No backdrop']];
+  const arenaVal = arenaOpts.some(([v]) => v === s.arena) ? s.arena : 'theme';
+  return group('Looks',
+    h('p', { class: 'body-text setting-note' }, 'Colors, headline font, background and panels for the whole arcade. Only the paint changes, never where things are. Each look also brings a fight arena and a phone wallpaper.'),
+    wallet,
+    h('div', { class: 'look-grid' }, LOOKS.THEMES.map(card)),
+    choice('Fight arena', 'The backdrop behind card fights.', 'arena', arenaVal, arenaOpts),
   );
 }
 

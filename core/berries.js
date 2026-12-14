@@ -1,6 +1,8 @@
 // Berries (v0.62.0): the arcade's one wallet. You earn them in Dynasty and
 // My Career (wins, playoffs, trophies, selling cards in My Career) and spend
-// them in either mode's shop. One balance for the whole arcade, like the
+// them in either mode's shop. v0.64.0: every other mode pays Berries with
+// its pack points (core/cards-quick.js), and looks are bought in Settings.
+// One balance for the whole arcade, like the
 // binder: what you earn in My Career you can spend in Dynasty.
 // The symbol is a small berry drawn in code (berryIcon).
 

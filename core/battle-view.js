@@ -18,6 +18,7 @@ import { settings } from './settings.js';
 import { sfx } from './sfx.js';
 import { playOnce, warmFx } from './motion-art.js';
 import { ovr } from './overall.js';
+import { arenaFor } from './themes.js';
 
 const STATUS_LABEL = { burn: 'BURN', stun: 'STUN', guard: 'GUARD', fire: '🔥 BURN', frost: '❄️ FROZEN', shock: '⚡ SHOCK', drain: '🩸 DRAIN' };
 // v0.34.0: Mystic elements show on the card itself.
@@ -56,7 +57,10 @@ export function playMatch(container, { teamA, teamB, seed, speed: startSpeed, be
   const slotB = h('div', { class: 'bt-slot is-foe' });
   const speedBtn = h('button', { class: 'btn btn-secondary bt-speed', onClick: () => setSpeed(speed === 1 ? 2 : 1), 'aria-label': 'Change speed' }, `${speed}×`);
   const skipBtn = h('button', { class: 'btn btn-secondary bt-speed', onClick: () => skip() }, 'Skip');
-  const root = h('section', { class: 'battle', 'aria-label': 'Fight' },
+  const arena = arenaFor(settings.value.arena, settings.value.theme); // v0.64.0: the look's fight backdrop
+  if (arena) document.documentElement.style.setProperty('--arena', `url("${new URL(arena, location.href).href}")`);
+  document.documentElement.dataset.arena = arena ? arena.split('/').slice(-2, -1)[0] : '';
+  const root = h('section', { class: `battle${arena ? ' has-arena' : ''}`, 'aria-label': 'Fight' },
     h('div', { class: 'bt-top' }, turnEl, scoreEl, h('div', { class: 'bt-controls' }, speedBtn, skipBtn)),
     lineupB,
     h('div', { class: 'bt-arena' }, slotA, h('span', { class: 'bt-vs', 'aria-hidden': 'true' }, 'VS'), slotB, banner),

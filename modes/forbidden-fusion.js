@@ -1072,7 +1072,7 @@ export async function render() {
     const card = await fusionCard(r);
     await saveData();
     const pk = await earnCards('Forbidden Fusion', 1 + Math.min(4, Math.floor(r.floor / 5)), { quiet: true });
-    setTimeout(() => toast([card ? `🃏 New card: ${card.name}, ${card.banner}.` : '', pk?.packs ? 'New pack! Open it from Cards on the main menu.' : pk ? `+${pk.added} pack points (${pk.points}/6).` : ''].filter(Boolean).join(' ')), 900);
+    setTimeout(() => toast([card ? `🃏 New card: ${card.name}, ${card.banner}.` : '', pk?.packs ? 'New pack! Open it from Cards on the main menu.' : pk ? `+${pk.added} pack points (${pk.points}/6).` : '', pk?.berries ? `+${pk.berries} Berries.` : ''].filter(Boolean).join(' ')), 900);
     lastRun = { ...r, lost, newBest, place: place >= 0 && r.floor > 0 ? place + 1 : null };
     run = null;
     await saveRun();

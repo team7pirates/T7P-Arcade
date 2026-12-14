@@ -56,6 +56,7 @@ export function wallpaperCss(w) {
   if (w.kind === 'grad') return (GRADIENTS[w.id] || GRADIENTS.midnight)[1];
   const shade = 'linear-gradient(180deg, rgba(0,0,0,.25), rgba(0,0,0,.45))';
   if (w.kind === 'arena') return `${shade}, url("art/afl/arenas/${w.id}.webp") center / cover`;
+  if (w.kind === 'theme') return `linear-gradient(180deg, rgba(0,0,0,.15), rgba(0,0,0,.35)), url("art/themes/${w.id}/wallpaper.webp") center / cover, #0b0b0d`; // v0.64.0: a look's wallpaper
   if (w.kind === 'char') { const c = characters.get(w.id); const u = c && characters.portraitUrl(c); return u ? `${shade}, url("${u}") center top / cover, #120b1c` : GRADIENTS.midnight[1]; }
   if (w.kind === 'custom' && w.data) return `${shade}, url("${w.data}") center / cover`;
   return GRADIENTS.midnight[1];

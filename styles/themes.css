@@ -1,0 +1,169 @@
+/* T7P Arcade v0.64.0: looks (core/themes.js). Each look re-paints the design
+   tokens, the headline font, the page background, the panels and the fight
+   arena. Layout never changes. Classic = tokens.css as it was. */
+
+/* ---------- Headline fonts (bundled, offline) ---------- */
+@font-face { font-family: "Bangers"; font-weight: 400; font-display: swap; src: url("../fonts/bangers-400.woff2") format("woff2"); }
+@font-face { font-family: "Permanent Marker"; font-weight: 400; font-display: swap; src: url("../fonts/permanent-marker-400.woff2") format("woff2"); }
+@font-face { font-family: "Cinzel"; font-weight: 700; font-display: swap; src: url("../fonts/cinzel-700.woff2") format("woff2"); }
+@font-face { font-family: "Cinzel"; font-weight: 900; font-display: swap; src: url("../fonts/cinzel-900.woff2") format("woff2"); }
+@font-face { font-family: "Pixelify Sans"; font-weight: 600; font-display: swap; src: url("../fonts/pixelify-600.woff2") format("woff2"); }
+@font-face { font-family: "Pixelify Sans"; font-weight: 700; font-display: swap; src: url("../fonts/pixelify-700.woff2") format("woff2"); }
+@font-face { font-family: "Orbitron"; font-weight: 700; font-display: swap; src: url("../fonts/orbitron-700.woff2") format("woff2"); }
+@font-face { font-family: "Orbitron"; font-weight: 900; font-display: swap; src: url("../fonts/orbitron-900.woff2") format("woff2"); }
+
+/* ---------- Palettes ---------- */
+/* --brand-gold is the main accent (primary buttons, active tabs, highlights);
+   --purple-text the second accent (secondary buttons). Tier and role colors
+   are pinned so they keep their meaning in every look. */
+html[data-theme]:not([data-theme="classic"]) {
+  --tier-s: #F0C075; --tier-a: #C27BFF; --tier-b: #8FA8F0;
+  --role-striker: #F88CB7; --role-tank: #8FA8F0; --role-speedster: #3FD15A; --role-mystic: #C27BFF; --role-tactician: #F0C075;
+  --win: #3FD15A;
+}
+html[data-theme="manga"] {
+  --bg: #08080A; --surface: #111113; --surface-raised: #1D1D20; --border: #46464C;
+  --ink: #F5F2EC; --ink-muted: #ABA79F;
+  --brand-gold: #E52521; --purple-text: #F5F2EC; --brand-purple: #B3131B; --blue-text: #A9BCD0; --brand-pink: #FF6B6B;
+  --loss: #FF4D4D; --glow-gold: 0 0 0 3px rgba(229, 37, 33, .35); --glow-purple: 0 0 0 3px rgba(245, 242, 236, .25);
+  --radius-sm: 2px; --radius-md: 3px; --radius-lg: 4px;
+  --font-display: "Bangers", "Poppins", system-ui, sans-serif;
+  --theme-tall: url("../art/themes/manga/bg-tall.webp"); --theme-wide: url("../art/themes/manga/bg-wide.webp");
+  --theme-panel: url("../art/themes/manga/panel.webp"); --theme-shade: rgba(8, 8, 10, .55);
+}
+html[data-theme="graffiti"] {
+  --bg: #0F0F10; --surface: #1B1B1D; --surface-raised: #27272B; --border: #43434A;
+  --ink: #F7F7F2; --ink-muted: #BDBDB3;
+  --brand-gold: #F2E205; --purple-text: #FF2BD6; --brand-purple: #C0129F; --blue-text: #22D3EE; --brand-pink: #FF2BD6;
+  --glow-gold: 0 0 18px rgba(242, 226, 5, .4); --glow-purple: 0 0 18px rgba(255, 43, 214, .4);
+  --radius-sm: 3px; --radius-md: 6px; --radius-lg: 8px;
+  --font-display: "Permanent Marker", "Poppins", system-ui, sans-serif;
+  --theme-tall: url("../art/themes/graffiti/bg-tall.webp"); --theme-wide: url("../art/themes/graffiti/bg-wide.webp");
+  --theme-panel: url("../art/themes/graffiti/panel.webp"); --theme-shade: rgba(10, 10, 11, .62);
+}
+html[data-theme="retro"] {
+  --bg: #0D0620; --surface: #170B2E; --surface-raised: #23113F; --border: #4F2E88;
+  --ink: #F4ECFF; --ink-muted: #BBA7DD;
+  --brand-gold: #FF3FA4; --purple-text: #2DE2FF; --brand-purple: #7A2BD9; --blue-text: #2DE2FF; --brand-pink: #FF3FA4;
+  --glow-gold: 0 0 18px rgba(255, 63, 164, .5); --glow-purple: 0 0 18px rgba(45, 226, 255, .5);
+  --radius-sm: 0; --radius-md: 0; --radius-lg: 0;
+  --font-display: "Poppins", system-ui, sans-serif; --font-head: "Pixelify Sans", "Poppins", system-ui, sans-serif;
+  --theme-tall: url("../art/themes/retro/bg-tall.webp"); --theme-wide: url("../art/themes/retro/bg-wide.webp");
+  --theme-panel: url("../art/themes/retro/panel.webp"); --theme-shade: rgba(13, 6, 32, .5);
+}
+html[data-theme="neon"] {
+  --bg: #050A14; --surface: #0B1424; --surface-raised: #122036; --border: #21416A;
+  --ink: #E8F6FF; --ink-muted: #8FB3CC;
+  --brand-gold: #22E6FF; --purple-text: #B266FF; --brand-purple: #7B2FE0; --blue-text: #6FD3FF; --brand-pink: #FF4FD8;
+  --glow-gold: 0 0 20px rgba(34, 230, 255, .5); --glow-purple: 0 0 20px rgba(178, 102, 255, .5);
+  --radius-sm: 2px; --radius-md: 4px; --radius-lg: 6px;
+  --font-display: "Poppins", system-ui, sans-serif; --font-head: "Orbitron", "Poppins", system-ui, sans-serif;
+  --theme-tall: url("../art/themes/neon/bg-tall.webp"); --theme-wide: url("../art/themes/neon/bg-wide.webp");
+  --theme-panel: url("../art/themes/neon/panel.webp"); --theme-shade: rgba(5, 10, 20, .55);
+}
+html[data-theme="gold"] {
+  --bg: #070605; --surface: #12100C; --surface-raised: #1D1A14; --border: #5A4723;
+  --ink: #F6EEDC; --ink-muted: #C2B392;
+  --brand-gold: #E2B65A; --purple-text: #F3D58A; --brand-purple: #8F6420; --blue-text: #D9C79E; --brand-pink: #E8A87C;
+  --glow-gold: 0 0 22px rgba(226, 182, 90, .45); --glow-purple: 0 0 22px rgba(243, 213, 138, .35);
+  --radius-sm: 2px; --radius-md: 4px; --radius-lg: 6px;
+  --font-display: "Cinzel", "Poppins", Georgia, serif;
+  --theme-tall: url("../art/themes/gold/bg-tall.webp"); --theme-wide: url("../art/themes/gold/bg-wide.webp");
+  --theme-panel: url("../art/themes/gold/panel.webp"); --theme-shade: rgba(7, 6, 5, .5);
+}
+/* Single-weight fonts: no fake bold. */
+html[data-theme="manga"], html[data-theme="graffiti"] { font-synthesis: none; }
+
+/* ---------- Page background ---------- */
+.theme-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; display: none; }
+html[data-theme]:not([data-theme="classic"]) .theme-bg {
+  display: block;
+  background: linear-gradient(180deg, var(--theme-shade), color-mix(in srgb, var(--bg) 82%, transparent) 70%), var(--theme-tall) center top / cover no-repeat, var(--bg);
+}
+@media (min-aspect-ratio: 1/1) {
+  html[data-theme]:not([data-theme="classic"]) .theme-bg { background: linear-gradient(180deg, var(--theme-shade), color-mix(in srgb, var(--bg) 82%, transparent) 75%), var(--theme-wide) center / cover no-repeat, var(--bg); }
+}
+/* Petals only fit the cherry-blossom looks. */
+html[data-theme="graffiti"] .petals, html[data-theme="retro"] .petals, html[data-theme="neon"] .petals, html[data-theme="gold"] .petals { display: none; }
+
+/* ---------- Panels ---------- */
+html[data-theme]:not([data-theme="classic"]) :is(.panel, .dy-panel) {
+  background-color: var(--surface);
+  background-image: var(--theme-panel);
+  background-size: 512px 512px;
+}
+html[data-theme]:not([data-theme="classic"]) :is(.dy-option, .mc-stat) { background-color: color-mix(in srgb, var(--surface-raised) 80%, transparent); }
+
+/* Manga: inked frames, a hard drop shadow, red speed line under headings. */
+html[data-theme="manga"] :is(.panel, .dy-panel) { border: 2px solid #E9E6DF; box-shadow: 5px 5px 0 #000; }
+html[data-theme="manga"] .dy-option { border-color: #6A6A70; }
+html[data-theme="manga"] :is(.title, .dy-h, .display-lg, .display-xl, .display-md) { letter-spacing: .05em; }
+html[data-theme="manga"] .dy-h { display: inline-block; padding-bottom: 2px; border-bottom: 3px solid var(--brand-gold); }
+html[data-theme="manga"] .btn-primary { color: #fff; box-shadow: 3px 3px 0 #000; }
+html[data-theme="manga"] .btn-secondary { border-color: #E9E6DF; color: #F5F2EC; }
+html[data-theme="manga"] .dy-tab.is-on { color: #fff; background: var(--brand-gold); border-bottom-color: #fff; }
+
+/* Graffiti: a strip of caution tape on top, spray glow on the main button. */
+html[data-theme="graffiti"] :is(.panel, .dy-panel) { position: relative; border: 1px solid var(--border); box-shadow: 0 6px 18px rgba(0, 0, 0, .5); }
+html[data-theme="graffiti"] .dy-panel::before { content: ""; position: absolute; left: 14px; top: -5px; width: 74px; height: 10px; transform: rotate(-2deg);
+  background: repeating-linear-gradient(135deg, #F2E205 0 8px, #111 8px 16px); opacity: .9; pointer-events: none; }
+html[data-theme="graffiti"] .btn-primary { color: #111; box-shadow: 0 0 0 2px #111, 0 0 16px rgba(242, 226, 5, .35); }
+html[data-theme="graffiti"] .dy-h { color: var(--ink); text-shadow: 2px 2px 0 rgba(255, 43, 214, .55); }
+html[data-theme="graffiti"] :is(.title, .display-lg, .display-xl, .display-md) { text-shadow: 3px 3px 0 rgba(34, 211, 238, .45); }
+
+/* Retro: square pixel frames with a two-color offset shadow, scanlines. */
+html[data-theme="retro"] :is(.panel, .dy-panel) { border: 2px solid var(--border); box-shadow: 4px 4px 0 #000, 0 0 0 1px rgba(45, 226, 255, .15) inset; }
+html[data-theme="retro"] .btn-primary { color: #fff; box-shadow: 4px 4px 0 #000; }
+html[data-theme="retro"] .btn-secondary { box-shadow: 4px 4px 0 #000; }
+html[data-theme="retro"] .dy-h { color: var(--purple-text); text-shadow: 2px 2px 0 rgba(255, 63, 164, .6); }
+html[data-theme="retro"] .theme-bg::after { content: ""; position: absolute; inset: 0;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .22) 0 1px, transparent 1px 3px); }
+html[data-theme="retro"] :is(.title, .dy-h, .dy-tab, .btn) { letter-spacing: .04em; }
+
+/* Neon: thin glowing edges. Orbitron runs wide, so headlines get a touch smaller. */
+html[data-theme="neon"] :is(.panel, .dy-panel) { border: 1px solid color-mix(in srgb, var(--brand-gold) 40%, var(--border)); box-shadow: 0 0 16px rgba(34, 230, 255, .12), inset 0 0 22px rgba(34, 230, 255, .05); }
+html[data-theme="neon"] .btn-primary { color: #04121C; }
+html[data-theme="neon"] .dy-h { color: var(--brand-gold); text-shadow: 0 0 10px rgba(34, 230, 255, .55); font-size: .9rem; }
+html[data-theme="neon"] :is(.btn, .dy-tab) { font-size: 13px; letter-spacing: .05em; }
+html[data-theme="neon"] .title { font-size: 19px; }
+html[data-theme="neon"] .stat { font-size: 28px; }
+@media (min-width: 768px) { html[data-theme="neon"] .title { font-size: 24px; } html[data-theme="neon"] .stat { font-size: 34px; } }
+
+/* Gold: hairline gold borders, a gold gradient on the main button. */
+html[data-theme="gold"] :is(.panel, .dy-panel) { border: 1px solid #6B5427; box-shadow: inset 0 1px 0 rgba(243, 213, 138, .18), 0 10px 28px rgba(0, 0, 0, .55); }
+html[data-theme="gold"] .btn-primary { background: linear-gradient(180deg, #F3D58A, #C9973F); border-color: #F3D58A; color: #1A1206; }
+html[data-theme="gold"] .dy-h { color: var(--purple-text); letter-spacing: .08em; }
+html[data-theme="gold"] :is(.title, .display-lg, .display-xl) { letter-spacing: .08em; }
+
+/* ---------- Fight arena backdrop ---------- */
+/* While a fight is on screen, the page background becomes the arena. */
+html:has(.battle.has-arena) .theme-bg { display: block;
+  background: linear-gradient(180deg, rgba(0, 0, 0, .78) 0, rgba(0, 0, 0, .45) 150px, rgba(0, 0, 0, .4) 55%, rgba(0, 0, 0, .72)), var(--arena) center 35% / cover no-repeat, var(--bg); }
+/* The Manga arena is drawn on white paper: darken it more so text stays readable. */
+html[data-arena="manga"]:has(.battle.has-arena) .theme-bg { background: linear-gradient(180deg, rgba(0, 0, 0, .85) 0, rgba(0, 0, 0, .6) 150px, rgba(0, 0, 0, .55) 55%, rgba(0, 0, 0, .8)), var(--arena) center 35% / cover no-repeat, var(--bg); }
+.pop-adv { top: 27%; } /* v0.64.0: off the OVR number */
+
+/* ---------- Settings: looks ---------- */
+.look-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-3); }
+.look-card { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 0 0 var(--space-3); text-align: left; overflow: hidden;
+  border: 2px solid var(--border); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink); }
+.look-card.is-on { border-color: var(--brand-gold); box-shadow: var(--glow-gold); }
+.look-thumb { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: center 30%; background: var(--bg); }
+.look-classic { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 10; background: radial-gradient(ellipse at 30% 0%, #3a1a5c, #0C0812 70%); color: #F0C075; font: 800 20px Poppins, sans-serif; letter-spacing: .1em; }
+.look-name { padding: 0 var(--space-3); font-weight: 700; }
+.look-blurb { padding: 0 var(--space-3); }
+.look-swatch { display: flex; gap: 4px; padding: 0 var(--space-3); }
+.look-swatch i { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .25); }
+.look-tag { position: absolute; top: 8px; right: 8px; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
+  background: rgba(0, 0, 0, .75); color: #fff; font-size: 12px; font-weight: 700; }
+.look-tag .berry-icon { flex: none; }
+.look-arena { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.look-wallet { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+html[data-theme="neon"] .btn-sm { font-size: 11px; letter-spacing: .03em; padding-left: 10px; padding-right: 10px; }
+html[data-theme="retro"] .btn-sm, html[data-theme="graffiti"] .btn-sm { letter-spacing: .02em; }
+/* Tiny spaced labels stay in Poppins where the headline font gets hard to read that small. */
+html[data-theme="manga"] .label-spaced, html[data-theme="graffiti"] .label-spaced, html[data-theme="retro"] .label-spaced { font-family: "Poppins", system-ui, sans-serif; }
+
+/* Retro and Neon: the themed font on headlines, tabs and buttons only; names
+   and numbers stay in Poppins (Orbitron runs wide, Pixelify's 5 reads like S). */
+html:is([data-theme="retro"], [data-theme="neon"]) :is(.title, .display-xl, .display-lg, .display-md, .dy-h, .dy-tab, .btn, .ph-title) { font-family: var(--font-head); }

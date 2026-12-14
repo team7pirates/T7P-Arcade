@@ -33,6 +33,7 @@ import { characterReply } from './phone-ai.js';
 import { languageSwitch, scrub, filterOn } from './language.js';
 import { addBond, bondOf, levelOf, useQuick, quickFor, quickBackFor } from './phone-bonds.js';
 import { lenzPhoto, photoUrl } from './phone-scenes.js';
+import * as LOOKS from './themes.js';
 
 const ALL_APPS = {
   messages: ['Messages', '💬'], chirp: ['Chirp', '🐦'], lenz: ['Lenz', '📸'], boo: ['Boo', '👻'],
@@ -716,6 +717,9 @@ export function createPhone(opts) {
         wpFor === 'lock' && pr.sameWallpaper ? h('p', { class: 'ph-muted' }, 'Turn this off to give the lock screen its own wallpaper.') : h('div', { class: 'ph-wps' },
           Object.entries(GRADIENTS).map(([id, [label]]) => sw({ kind: 'grad', id }, label)),
           ARENAS.map((id, i) => sw({ kind: 'arena', id }, `Arena ${i + 1}`)),
+          // v0.64.0: each look you own adds its wallpaper; the rest show how to get them.
+          LOOKS.THEMES.filter((t) => LOOKS.hasArt(t.id)).map((t) => (LOOKS.owns(t.id) ? sw({ kind: 'theme', id: t.id }, t.name)
+            : h('button', { class: 'ph-wp is-locked', 'aria-label': `${t.name}, locked: buy the look in Settings`, onClick: () => flash(`🔒 ${t.name}: buy the look in Settings (${t.price} Berries).`) }, h('span', {}, `🔒 ${t.name}`)))),
           iconId != null && characters.get(iconId)?.portrait ? sw({ kind: 'char', id: iconId }, 'Your icon') : null,
           cur?.kind === 'custom' ? sw(cur, 'Your photo') : null,
           cur?.kind === 'char' && cur.id !== iconId ? sw(cur, characters.get(cur.id)?.name || 'Character') : null),
